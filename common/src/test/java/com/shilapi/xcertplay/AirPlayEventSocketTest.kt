@@ -3,6 +3,7 @@ package com.shilapi.xcertplay
 import com.shilapi.xcertplay.airplay.*
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import org.junit.Assert.*
@@ -20,13 +21,17 @@ class AirPlayEventSocketTest {
     @Test fun noDelayDoesNotBypassPairVerification() = acceptEvent(authenticated = false)
 
     private fun acceptEvent(authenticated: Boolean) {
+        val peer = InetAddress.getByName("127.0.0.1")
+        val control = mock(Socket::class.java)
+        `when`(control.inetAddress).thenReturn(peer)
         val accepted = mock(Socket::class.java)
+        `when`(accepted.inetAddress).thenReturn(peer)
         val server = mock(ServerSocket::class.java)
         `when`(server.accept()).thenReturn(accepted)
         `when`(accepted.tcpNoDelay).thenReturn(true)
         `when`(accepted.getInputStream()).thenReturn(ByteArrayInputStream(ByteArray(0)))
         `when`(accepted.getOutputStream()).thenReturn(ByteArrayOutputStream())
-        val session = AirPlaySession(Socket(),
+        val session = AirPlaySession(control,
             AirPlayConfig("test", "test", "", "1", AirPlayDisplayConfig(800, 480)),
             AirPlayIdentity(ByteArray(32), ByteArray(32), "test"), PairingStore(), null,
             object : AirPlaySessionListener {}, object : AirPlayMediaHandler {})

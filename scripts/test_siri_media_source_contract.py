@@ -37,9 +37,11 @@ class SiriMediaSourceContractTest(unittest.TestCase):
 
     def test_selected_source_diagnostics_and_creation_fallback_are_kept(self):
         text = (SHARED / 'media/MicrophoneUplink.kt').read_text()
-        self.assertLess(text.index('stats.useVoiceCommunicationSource()'), text.index('AudioRecord.getMinBufferSize('))
+        self.assertLess(text.index('stats.useSource(source)'), text.index('AudioRecord.getMinBufferSize('))
         self.assertIn('?: if (source == MediaRecorder.AudioSource.VOICE_RECOGNITION)', text)
-        self.assertIn('createRecorder(MediaRecorder.AudioSource.VOICE_COMMUNICATION, channelMask, bufferSize)', text)
+        fallback = text.split('?: if (source == MediaRecorder.AudioSource.VOICE_RECOGNITION)', 1)[1]
+        self.assertLess(fallback.index('stats.useSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)'),
+                        fallback.index('createRecorder(MediaRecorder.AudioSource.VOICE_COMMUNICATION, channelMask, bufferSize)'))
 
     def test_capture_reads_the_saved_siri_choice_at_stream_creation(self):
         text = (SHARED / 'media/AndroidMediaSink.kt').read_text()

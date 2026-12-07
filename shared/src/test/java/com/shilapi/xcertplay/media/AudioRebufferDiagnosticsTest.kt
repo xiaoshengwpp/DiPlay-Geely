@@ -132,7 +132,7 @@ class AudioRebufferDiagnosticsTest {
         // A header-only packet drains the queue without introducing extra PCM into the fixture.
         private val rtp = ByteArray(12)
         private val packet = packetType.declaredConstructors.single().apply { isAccessible = true }
-            .newInstance(rtp, 0)
+            .newInstance(rtp, 0, 0L)
         @Suppress("UNCHECKED_CAST")
         private val queue = get("queue") as BlockingQueue<Any>
 
@@ -184,7 +184,7 @@ class AudioRebufferDiagnosticsTest {
             guard.recover(packets, newestSample, timestampOf, nowNs) // Rearm after a drained episode.
             repeat(150) { n ->
                 packets.offer(packetType.declaredConstructors.single().apply { isAccessible = true }
-                    .newInstance(rtp, n * 1024))
+                    .newInstance(rtp, n * 1024, nowNs))
             }
             guard.recover(packets, newestSample, timestampOf,
                 nowNs - MediaPacketLagGuard.CONGESTION_GRACE_NS - 1)

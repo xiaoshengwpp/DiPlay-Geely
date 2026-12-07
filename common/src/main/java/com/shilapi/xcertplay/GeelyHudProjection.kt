@@ -120,6 +120,12 @@ internal class GeelyHudProjection(private val activity: Activity) : DisplayManag
             dismiss()
             return
         }
+        // Wait for the experimental map presentation to hand back this display.
+        if (GeelyClusterProjection.holdsDisplay(selected.displayId)) {
+            dismiss()
+            main.postDelayed(refreshTask, 250L)
+            return
+        }
         val glance = CarPlayGlance.snapshot()
         GeelyHudSelection.observeConnection(glance)
         if (GeelyHudSelection.selectedDisplayId() == null) {

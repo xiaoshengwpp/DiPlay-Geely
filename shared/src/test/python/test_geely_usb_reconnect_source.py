@@ -58,8 +58,13 @@ class GeelyUsbReconnectSourceTest(unittest.TestCase):
         self.assertIn("runStack(result.session, ncm, device.deviceName, generation)", source)
         self.assertIn("ncm: NcmUsbBridge, deviceName: String, generation: Int", source)
         self.assertIn("onIncoming = { frame -> onRouteFrame(frame) { this.csm === csm } }", source)
-        self.assertIn("!closed && this.csm === csm && generation == availabilityPollGeneration.get() && message.startsWith(START_SESSION_PROGRESS)", source)
-        self.assertIn("WiredSessionMemory.started(deviceName)", source)
+        progress = self.function(source, "onProgress = { message ->\n                    // Retain the enumeration",
+                                 "startSessionAgain = ::startAgain")
+        self.assertRegex(progress, r"if \(!closed && this.csm === csm && generation == availabilityPollGeneration.get\(\)\) \{\s+"
+                         r"if \(message == Iap2WiredControlClient.START_SESSION_AGAIN_PROGRESS\) \{\s+"
+                         r"startWatchdog.startSessionSentAgain\(\)\s+"
+                         r"\} else if \(message.startsWith\(START_SESSION_PROGRESS\)\) \{")
+        self.assertIn("WiredSessionMemory.started(deviceName)", progress)
         self.assertNotIn("wiredDeviceName", source)
 
     def test_wired_watchdog_cleanup_and_timeout_are_owned_by_one_control_run(self):

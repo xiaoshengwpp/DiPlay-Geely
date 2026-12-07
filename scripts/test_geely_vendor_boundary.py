@@ -57,5 +57,5 @@ class GeelyBoundaryContract(unittest.TestCase):
         from geely_version import read_version
         data=read_version()
         self.assertEqual((data['upstreamVersionName'],data['upstreamVersionCode'],data['versionName'],data['versionCode']),
-                         ('0.2.21',40,'0.2.21-geely.1',40001))
+                         ('0.2.22',41,'0.2.22-geely.1',41001))
 if __name__=='__main__':unittest.main()

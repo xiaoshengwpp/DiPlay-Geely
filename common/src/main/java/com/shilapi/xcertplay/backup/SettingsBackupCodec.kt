@@ -36,6 +36,7 @@ object SettingsBackupCodec {
             "ui_scale_percent" to ValueType.Integer(CarPlayUiScale.presets.toSet()),
             "display_fps" to ValueType.Integer((30..60 step 5).toSet()),
             "temporary_system_bars" to ValueType.Flag,
+            "carplay_same_task" to ValueType.Flag,
             "black_corner_radius_dp" to ValueType.Integer(CarPlayBlackCornerOverlay.RADII_DP.toSet()),
             "hevc_enabled" to ValueType.Flag,
             "advanced_audio_channel_mapping" to ValueType.Flag,

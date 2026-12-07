@@ -16,6 +16,8 @@ import android.view.WindowManager
 import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Display
 import android.view.Gravity
@@ -42,6 +44,7 @@ internal class ClusterMapPresentation(
     context: Context,
     display: Display,
     private val theme: DiLink51ClusterLayout.Theme = DiLink51ClusterLayout.theme(context),
+    val geelyProjection: Boolean = false,
     private val onSurface: (Surface?) -> Unit,
 ) : Presentation(context, display) {
     // The placeholder until the map arrives: a small spinner.
@@ -53,6 +56,29 @@ internal class ClusterMapPresentation(
         private set
     var mapVisible = true
         private set
+
+    private var showingForProjection = false
+    private val projectionHandler = Handler(Looper.getMainLooper())
+    private val projectionWatchdog = ClusterProjectionWatchdog()
+    private val projectionTick = object : Runnable {
+        override fun run() {
+            if (!showingForProjection || !streamActive) return
+            if (GeelyClusterDisplay.activeDisplay(context)?.displayId != display.displayId) {
+                stopGeelyProjection()
+                dismiss()
+                return
+            }
+            try {
+                setMapVisible(GeelyClusterProjection.poll(context, this@ClusterMapPresentation, projectionWatchdog))
+            } catch (error: RuntimeException) {
+                stopGeelyProjection()
+                dismiss()
+                Log.w(TAG, "Geely cluster projection failed", error)
+                return
+            }
+            projectionHandler.postDelayed(this, PROJECTION_TICK_MILLIS)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -78,14 +104,13 @@ internal class ClusterMapPresentation(
             val textureView = TextureView(context)
             fun transform() {
                 textureView.setTransform(Matrix().apply {
-                    setScale(DiLink51ClusterLayout.STREAM_WIDTH.toFloat() / plan.width,
-                        DiLink51ClusterLayout.STREAM_HEIGHT.toFloat() / plan.height)
+                    setScale(plan.streamWidth.toFloat() / plan.width, plan.streamHeight.toFloat() / plan.height)
                     postTranslate(-plan.sourceLeft.toFloat(), -plan.sourceTop.toFloat())
                 })
             }
             textureView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                 override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-                    texture.setDefaultBufferSize(DiLink51ClusterLayout.STREAM_WIDTH, DiLink51ClusterLayout.STREAM_HEIGHT)
+                    texture.setDefaultBufferSize(plan.streamWidth, plan.streamHeight)
                     transform()
                     outputSurface = Surface(texture).also(onSurface)
                 }
@@ -151,6 +176,27 @@ internal class ClusterMapPresentation(
             visibility = if (streamActive) View.GONE else View.VISIBLE
         }
         setContentView(root)
+        if (geelyProjection) setMapVisible(false)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        showingForProjection = geelyProjection
+        if (showingForProjection && streamActive) projectionHandler.post(projectionTick)
+    }
+
+    override fun onStop() {
+        showingForProjection = false
+        stopGeelyProjection()
+        super.onStop()
+    }
+
+    fun stopGeelyProjection() {
+        if (!geelyProjection) return
+        projectionHandler.removeCallbacks(projectionTick)
+        GeelyClusterProjection.handBack(context, this, projectionWatchdog)
+        projectionWatchdog.reset()
+        runCatching { setMapVisible(false) }
     }
 
     /**
@@ -161,6 +207,14 @@ internal class ClusterMapPresentation(
         if (streamActive == active) return
         // Update before cancelling: a cancelled fade must not hide the newly restored label.
         streamActive = active
+        if (showingForProjection) {
+            if (active) {
+                projectionHandler.removeCallbacks(projectionTick)
+                projectionHandler.post(projectionTick)
+            } else {
+                stopGeelyProjection()
+            }
+        }
         val video = videoView
         val label = waitingLabel
         video?.animate()?.cancel()
@@ -201,6 +255,12 @@ internal class ClusterMapPresentation(
 
     companion object {
         const val TAG = "DiPlay-Cluster"
+
+        /**
+         * How often the Geely projection state is read. One binder transaction, and the watchdog needs
+         * two off readings anyway, so the cluster is back within ~4 s of the stock map releasing it.
+         */
+        const val PROJECTION_TICK_MILLIS = 2_000L
 
         /** Keep the 5/5.1 selection order, then try the measured DiLink 4 projection display. */
         fun findDisplay(context: Context, theme: DiLink51ClusterLayout.Theme = DiLink51ClusterLayout.theme(context)): Display? {
@@ -273,8 +333,10 @@ private class InstrumentContrastView(
             fade(left, top, left, top + 64, background, clear, left, top, right, top + 64)
             fade(left, bottom - 48, left, bottom, clear, background, left, bottom - 48, right, bottom)
             // The trip/menu readouts occupy the outer panels; keep the route and marker in the clear center.
-            fade(left, top, left + 460, top, soft, clear, left, top, left + 460, bottom)
-            fade(right - 460, top, right, top, clear, soft, right - 460, top, right, bottom)
+            // They are 460 px wide on the measured 1920 px cluster and assumed to scale with a wider one.
+            val panel = 460f * plan.width / DiLink51ClusterLayout.STREAM_WIDTH
+            fade(left, top, left + panel, top, soft, clear, left, top, left + panel, bottom)
+            fade(right - panel, top, right, top, clear, soft, right - panel, top, right, bottom)
         }
         paint.shader = null
     }
