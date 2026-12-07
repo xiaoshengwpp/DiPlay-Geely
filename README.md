@@ -19,7 +19,7 @@ Community adaptation based on [shihabal3amri/DiPlay](https://github.com/shihabal
 
 ## 版本与下载
 
-本分支沿用原始上游版本并增加星越 L 适配修订号：当前源码版本为 **`0.2.21-geely.1`**（独立包名 `io.github.xiaoshengwpp.diplay.geely`，默认桌面名称为“DiPlay 星越 L”）。
+本分支沿用原始上游版本并增加星越 L 适配修订号：当前源码版本为 **`0.2.22-geely.1`**（独立包名 `io.github.xiaoshengwpp.diplay.geely`，默认桌面名称为“DiPlay 星越 L”）。
 
 - 可安装 APK 统一在[本仓库 GitHub Releases](https://github.com/xiaoshengwpp/DiPlay-Geely/releases)发布（当前最新已发布包仍为历史版本 `v0.2.18-geely.1`）；源码构建检查产物不含认证资产，不能直接当成可安装成品
 - 发布说明会逐项列出已测 / 未测项目、目标固件与已知限制；目前所有实车连接、音频及交互均仍为未测状态
