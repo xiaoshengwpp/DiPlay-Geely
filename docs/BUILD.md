@@ -1,6 +1,6 @@
-# Build DiPlay Geely 0.2.19-geely.1
+# Build DiPlay Geely 0.2.21-geely.1
 
-This source integrates official 0.2.19 and subsequent improvements through `c30d3f0df18dd132739d864a9e054c73b3d57d8c`, preserving the Geely adaptations reviewed in [PR #14](https://github.com/xiaoshengwpp/DiPlay-Geely/pull/14). The verified Geely source is `75d45016f7a0cba1b5d01050c517066ea245c218`, version `0.2.19-geely.1` / `38001`. The official build entry remains `:mobile:assembleRelease`; this fork refuses release builds without complete external authentication and signing inputs. The [owner-controlled build](OWNER-CLOUD-RELEASE.md) retains the separately locked official 0.2.18 APK input; updating source does not switch that input, execute an identity build, or establish CarPlay authentication or vehicle compatibility. No automatic public release-upload workflow is supplied.
+Current `main` source integrates official `0.2.21` (`0.2.21-geely.1` / `versionCode 40001`), preserving the Geely safety boundaries documented in [GEELY-UPSTREAM-0.2.21.md](GEELY-UPSTREAM-0.2.21.md) and the adaptation plan in [GEELY-ROADMAP.md](GEELY-ROADMAP.md). The official release entry remains `:mobile:assembleRelease`; this fork refuses release builds without complete external authentication and signing inputs. The [owner-controlled cloud workflow](OWNER-CLOUD-RELEASE.md) (`.github/workflows/owner-release.yml` and `scripts/owner_release.py`) remains separately pinned to historical commit `75d45016f7a0cba1b5d01050c517066ea245c218` (`0.2.19-geely.1` / `38001`) and the locked official `0.2.18` APK identity input until updated in a separate review; updating source does not switch that input, execute an identity build, or establish CarPlay authentication or vehicle compatibility. No automatic public release-upload workflow is supplied.
 
 Source-only validation outputs are unsigned and contain no accessory identity. They are not installable standalone CarPlay deliveries. Do not publish them as the finished Geely release.
 
@@ -108,7 +108,9 @@ Run the unit tests, lint checks, and main debug build:
 
 Check that Gradle reports `BUILD SUCCESSFUL`.
 For the complete CI procedure, see [the Android workflow](../.github/workflows/android.yml).
-That workflow also checks and builds the `home` and `maphost` applications.
+That workflow also checks and builds the `home` and `maphost` applications, and runs the Python public-tree and Geely contract suites (`check_public_tree.py`, `scripts/test_*.py`, `common/src/test/python/test_geely_0216_ui_boundary.py`, and `shared/src/test/python/test_*.py`).
+`.github/workflows/android.yml` and `pages.yml` are set to manual `workflow_dispatch`-only to avoid consuming free GitHub Actions quota; routine Gradle unit tests and builds can be run in an external cloud Linux environment (such as Codex Cloud) using the same command.
+On macOS, set `TMPDIR=/private/tmp` when running `scripts/test_owner_release.py` because `/var` is a symlink to `/private/var` and `owner_release.py` rejects symlinked paths.
 
 ## Build a standalone car-test APK
 

@@ -1,8 +1,6 @@
 name: Publish download site
+# Manual-only to avoid consuming free-tier GitHub Actions quota.
 on:
-  push:
-    branches: [main]
-    paths: ['site/**', 'scripts/build_site.py', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read

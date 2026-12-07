@@ -1,15 +1,10 @@
-# DiPlay 吉利星越 L 适配版 0.2.20 源码候选
+# DiPlay 吉利星越 L 适配版（0.2.21-geely.1）
 
-本分支目标仅为星越 L 2025 款（揽星）。“银河车机”描述该车辆的系统背景，不代表支持银河品牌其他车型。
+本项目基于原始上游 [shihabal3amri/DiPlay](https://github.com/shihabal3amri/DiPlay) 开发，采用**单应用**形态（无需额外安装配套应用），第一优先级目标为 **2025 款吉利星越 L 揽星（银河 OS · 三联屏）**。当前重点规划适配 **CarPlay 连接、三联屏显示与触控、音频与语音、方向盘方控、HUD 抬头显示与仪表导航**（并探索三指飞屏等体验），**尚未完成实车验证**。
 
-吉利问题请到[本仓库 Issues](https://github.com/xiaoshengwpp/DiPlay-Geely/issues/new/choose)，并先阅读[日志导出与隐私指南](README.md#问题反馈与兼容性共建)。未来可安装版本统一从[本仓库普通 GitHub Releases](https://github.com/xiaoshengwpp/DiPlay-Geely/releases)提供；源码 CI 产物不可当作安装包。
+有时间的车主欢迎用通用只读采集脚本 [`scripts/collect_geely_info.sh`](scripts/collect_geely_info.sh)（车停稳挂 P 档后运行 `bash scripts/collect_geely_info.sh`）帮忙收集脱敏车机信息共建适配，详细步骤与隐私复查要求见 [主 README 说明](README.md#帮忙采集车机信息共建适配)；故障反馈请前往 [本仓库 Issues](https://github.com/xiaoshengwpp/DiPlay-Geely/issues/new/choose)。可安装版本统一从 [Releases](https://github.com/xiaoshengwpp/DiPlay-Geely/releases) 提供（当前最新已发布包仍为历史版本 `v0.2.18-geely.1`）。
 
-以已验证吉利适配基线整合官方 0.2.20 （tag `3c95c936`，与 main `969f8714` 同源树）的源码，并保留吉利安全边界：禁用比亚迪/DiLink 车辆写入、仪表地图共享、驻车视频、自动 ADB/权限修改和官方原版 APK 安装；语言默认行为沿用官方上游（跟随系统，中文系统使用对应中文资源），保留已保存语言及音频路由。尚未完成星越 L 实车验证。
-
-见[最新集成范围与验证限制](docs/GEELY-UPSTREAM-0.2.20.md)及[构建指南](docs/BUILD.md)。无认证、未签名的源码验证 APK 不是可交付的完整版 CarPlay 安装包。下方保留的上游说明用于参考，其中比亚迪专属功能在本吉利版本中禁用。
-
-
-通话听筒纠正遵循已有“通话使用扬声器”显式选择，默认关闭仅记录诊断；未无条件采用上游自动切换。设置在下次通话生效，保留已选路由与吉利麦克风选择。
+本分支保留吉利边界：禁用比亚迪专属功能，未手动设置语言时默认使用简体中文并保留已有选择。开发者构建与内部适配资料见 [构建指南](docs/BUILD.md) 与 [路线图文档](docs/GEELY-ROADMAP.md)。下方保留上游原文说明用于参考。
 
 ---
 
@@ -55,6 +50,6 @@ Wi-Fi Direct 现支持 Android 7.0–9 的旧版建组路径，使用系统返�
 
 标准导航小组件需要支持 Android 小组件的启动器；比亚迪内置主页不接受任意小组件。悬浮地图和嵌入地图需要启用“CarPlay 仪表地图”。应用及网站源代码包含英语、简体中文、繁体中文（台湾）、阿拉伯语、俄语、乌克兰语、西班牙语和日语。应用的香港／澳门及 Hant 选择使用台湾译文，不宣称提供独立地区翻译。[繁体中文说明](https://github.com/shihabal3amri/DiPlay/blob/v0.2.20/README.zh-TW.md)提供安装、设置、隐私和构建指南。源代码、构建说明及许可证随版本提供。
 
-## 能力适配审查候选
+## 说明边界
 
-后续源码迭代按具体能力检测和显式实验设置启用，详见 [吉利能力适配说明](docs/GEELY-CAPABILITY-ADAPTERS.md)。已发布 v0.2.18-geely.1 不因审查分支而变化；源码测试不等同于星越 L 实车验证。
+以上中文内容为原始上游说明译文，已发布 `v0.2.18-geely.1` 不因文档整理而变化；当前所有实车适配仍在推进中，源码构建不代表星越 L 已验证可用。更多中文目标说明与采集指引见 [README.md](README.md)。
