@@ -15,7 +15,7 @@
 | 已发布 GitHub Release | `v0.2.18-geely.1`（2026-10-12，`DiPlay-0.2.18-geely.1.apk`） | 早于 `0.2.22-geely.1` 源码基线，同样未在 2025 款星越 L 上实车认证 |
 | 云端手动发布锁 | `.github/workflows/owner-release.yml` 与 `scripts/owner_release.py` 仍锁定 `75d45016`（`0.2.19-geely.1` / `38001`） | 身份输入独立锁定官方 `v0.2.18` APK；更新源码不会自动推进云端发布锁 |
 | 历史审查分支 | `origin/review/upstream-022-20261028-geely`（`1d9600ec`） | **已被 `c2e6f1df` 取代**，可随后续分支清理一并移除 |
-| 上游进度差 | `shihabal3amri/DiPlay` 最新 tag 为 `v0.2.22`（2026-10-28），`main` 更新至 2026-12-04 | 相对 `v0.2.22` 领先 385 次提交；Geely/ECARX 侧仅 `EcarxWheelSpeed.kt` 新增 PR `#1221`（`c4842f90`，传感重绑与分项重试），`GeelyWheelKeys.kt` 与 `GeelyClusterProjection.kt` 无新增提交 |
+| 上游进度差 | `shihabal3amri/DiPlay` 最新 tag 为 `v0.2.22`（2026-10-28），`main` 更新至 2026-12-04 | 相对 `v0.2.22` 领先 385 次提交；Geely/ECARX 侧仅 `EcarxWheelSpeed.kt` 新增 PR `#1221`（`c4842f90`，已移植到分支 `feat/ecarx-sensor-retry` 待云端 Gradle 校验），`GeelyWheelKeys.kt` 与 `GeelyClusterProjection.kt` 无新增提交 |
 | 实车验证状态 | **未完成实车验证** | 任何未在实车上复测的能力均只能标注“源码已保留/待实车验证” |
 | 应用与构建约束 | **单应用形态**；本机不装 JDK/SDK，CI 仅手动触发 | 所有能力均合入主 APK，不拆第二应用；`.github/workflows/android.yml` 与 `pages.yml` 已改为仅 `workflow_dispatch` 手动触发，重型 Gradle 构建与单测交由 **Codex Cloud**（Debian 13 x64 / 9 vCPU / ~9.7 GiB RAM / 20 GB 盘剩 17 GB）执行 |
 
@@ -44,7 +44,7 @@
 ### P2（仓库与工程治理）
 
 - **文档与口径统一**：已完成将 `README.md`、`README.zh-CN.md`、`docs/BUILD.md` 与 `docs/GEELY-ROADMAP.md` 对齐至 `0.2.22-geely.1` / 默认简体中文 / 极简对外 `README`，保留历史评审记录不篡改。
-- **分支与 Issue/PR 清理**：整理或归档 17 个已合并到 `main` 的远程历史分支；待 `gh` 登录后关闭过期的 `v0.2.8` PR `#2`（公开 Issue `#4`、`#5` 暂不回复）。
+- **分支与 Issue/PR 清理**：已清理 18 个已合入 `main` 的远端历史分支并自动关闭过期 PR `#2`；仅保留 `origin/review/upstream-022-20261028-geely` 待确认移除（公开 Issue `#4`、`#5` 保持不回复）。
 - **无耗额构建协作**：保持本机零大文件安装与 GitHub Actions 仅手动触发，日常 Gradle 聚合单测与编译统一通过工作分支交给 Codex Cloud 执行（使用 `--no-daemon -Dorg.gradle.jvmargs="-Xmx4g"` 适配 9.7 GiB 内存，总工具链+缓存占用约 6–8 GB，不安装模拟器）。
 - **上游同步决策**：`v0.2.22` 已完成集成并门控；后续优先精选上游 PR `#1221`（`ecarx-sensor-retry`），再视实车采集证据评估其他上游或社区改动。
 - **发布流水线升级时机**：待上述源码与实车基线稳定并经独立评审后，再升级 `scripts/owner_release.py` 与 `.github/workflows/owner-release.yml` 中的提交锁。
@@ -144,7 +144,7 @@ bash scripts/collect_geely_info.sh --quick
 
 ### 单应用可复用源码结论（2026-12-07 源码核查）
 
-1. **上游 `v0.2.22` 原生单应用能力（已集成并门控）**：已随 `c2e6f1df` 合入 `EcarxWheelSpeed.kt`（反射读取 boot classpath 中的 `ISensor` 轮速与挡位，普通应用无额外权限、**无需独立车桥**），以及 `GeelyClusterDisplay.kt` / `GeelyClusterProjection.kt`（默认关闭的 `GeelyClusterCapability` 实验开关门控，并保留退出/重启交还原厂逻辑）。后续可精选补入 PR `#1221`（`c4842f90`，`ecarx-sensor-retry`）。
+1. **上游 `v0.2.22` 原生单应用能力（已集成并门控）**：已随 `c2e6f1df` 合入 `EcarxWheelSpeed.kt`（反射读取 boot classpath 中的 `ISensor` 轮速与挡位，普通应用无额外权限、**无需独立车桥**），以及 `GeelyClusterDisplay.kt` / `GeelyClusterProjection.kt`（默认关闭的 `GeelyClusterCapability` 实验开关门控，并保留退出/重启交还原厂逻辑）。后续 PR `#1221`（`c4842f90`，`ecarx-sensor-retry`）已移植至 `feat/ecarx-sensor-retry` 分支待云端 Gradle 验证后合入 `main`。
 2. **`tianwenbro/DiPlay-GeeLy` 核查与选择性吸收**：已核查其 `GeelyWheelKeyCodes.kt` 与本仓完全一致（`200085`/`200087`/`200088`/`200231`）；其额外的 `GeelySteeringKeys.kt` 键码与 `BridgeVehicleSpeedSource.kt` 均依赖独立车桥 APK，**不采用**；待实车采集确认键码与副屏特征后再决定是否扩展 `GeelyHudProjection.kt` 布局思路。
 3. **`jiopia/DiPlay-ECARX` 与 `jianyun8023/diplay-ecarx` 反射式 DIM**：零编译期 SDK 依赖的 `EcarxDimApi.kt`（40 KB，针对领克 05/820A 逆向）、`EcarxHudBridge.kt` 与 `EcarxMediaBridge.kt` 可作为单应用 DIM 通道参考，但不宜在未获取星越 L 2025 实车 `framework_jars/` 前盲目搬运，须先实车核对类与方法签名再决定是否接入。
 4. **许可合规要求**：后续若实际移植社区仓库源码，按 GPL-3.0 / Apache-2.0 / MIT 要求把版权与来源声明记录在 `docs/THIRD_PARTY_NOTICES.md` 与 commit 说明中，**不写入对外 `README`**。
