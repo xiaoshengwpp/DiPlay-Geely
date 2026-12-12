@@ -35,11 +35,12 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 75d45016f7a0cba1b5d01050c517066ea245c218
+          ref: 549b12287fdb4dc8e76b223d18542caf7d91f7a9
           path: build-source
           persist-credentials: false
       - name: Verify locked source before sensitive steps
-        run: python3 release-control/scripts/owner_release.py check-source --source build-source
+        id: verified
+        run: python3 release-control/scripts/owner_release.py check-source --source build-source >> "$GITHUB_OUTPUT"
       - name: Test only inert packaging fixtures
         working-directory: release-control
         run: python3 -m unittest discover -s scripts -p test_owner_release.py -v
@@ -88,11 +89,11 @@ jobs:
       - name: Store APK at owner's explicit choice (identity is extractable)
         uses: actions/upload-artifact@v4
         with:
-          name: owner-DiPlay-0.2.19-geely.1
+          name: owner-DiPlay-${{ steps.verified.outputs.version }}
           retention-days: 1
           if-no-files-found: error
           path: |
-            ${{ runner.temp }}/owner-delivery/DiPlay-0.2.19-geely.1.apk
+            ${{ runner.temp }}/owner-delivery/DiPlay-${{ steps.verified.outputs.version }}.apk
             ${{ runner.temp }}/owner-delivery/SHA256SUMS.txt
             ${{ runner.temp }}/owner-delivery/build-manifest.json
       - name: Remove transient outputs

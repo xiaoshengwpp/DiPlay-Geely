@@ -14,15 +14,15 @@ from geely_version import read_version
 
 LOCK = {
     "source_repository": "xiaoshengwpp/DiPlay-Geely",
-    "source_commit": "75d45016f7a0cba1b5d01050c517066ea245c218",
-    "upstream_source_commit": "c30d3f0df18dd132739d864a9e054c73b3d57d8c",
+    "source_commit": "549b12287fdb4dc8e76b223d18542caf7d91f7a9",
+    "upstream_source_commit": "27c342ab7f73c41286153629bd977b3d5c426504",
     "official_apk_source_commit": "e8d23603ccf5aa9c32ad5c999656c5fb492c83e6",
     "official_apk_url": "https://github.com/shihabal3amri/DiPlay/releases/download/v0.2.18/DiPlay-0.2.18.apk",
     "official_apk_bytes": 18170831,
     "official_apk_sha256": "e241457b36b21fe75b06b5682b4dcfc4fbc25cf75b1855c7a4d055129635ce8e",
     "application_id": "io.github.xiaoshengwpp.diplay.geely",
-    "version_name": "0.2.19-geely.1",
-    "version_code": "38001",
+    "version_name": "0.2.22-geely.1",
+    "version_code": "41001",
     "abis": ["arm64-v8a", "armeabi-v7a", "x86_64"],
 }
 ASSETS = ("assets/offline-mfi/identity.pk8", "assets/offline-mfi/certificate.p7b")
@@ -126,11 +126,12 @@ def check_source(source):
     version = read_version(source / "gradle/geely-version.properties")
     require((version["versionName"], str(version["versionCode"])) ==
             (LOCK["version_name"], LOCK["version_code"]), "Source version mismatch")
+    return version["versionName"]
 
 
 def verify(apk, source, runtime_dir, aapt, apksigner, output):
     apk = no_symlinks(apk)
-    check_source(source)
+    version = check_source(source)
     validate_directory(runtime_dir, source)
     with zipfile.ZipFile(apk) as archive:
         entries = identity_entries(archive)
@@ -150,7 +151,7 @@ def verify(apk, source, runtime_dir, aapt, apksigner, output):
     require(not output.exists(), "Output directory must not exist")
     output.mkdir(mode=0o700, parents=True)
     import shutil
-    target = output / "DiPlay-0.2.19-geely.1.apk"
+    target = output / f"DiPlay-{version}.apk"
     shutil.copyfile(apk, target)
     checksum = sha256(target)
     (output / "SHA256SUMS.txt").write_text(f"{checksum}  {target.name}\n")
@@ -175,7 +176,10 @@ def main():
     args = vars(parser.parse_args())
     command = args.pop("command")
     try:
-        {"extract": extract, "verify": verify, "check-source": check_source}[command](**args)
+        if command == "check-source":
+            print("version=" + check_source(**args))
+        else:
+            {"extract": extract, "verify": verify}[command](**args)
     except (ValueError, OSError, zipfile.BadZipFile, subprocess.CalledProcessError):
         # Do not print caught exceptions: tool output/path names may contain private data.
         parser.exit(1, "Owner release validation failed; no artifact is authorized for upload.\n")

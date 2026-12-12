@@ -1,6 +1,6 @@
 # Build DiPlay Geely 0.2.22-geely.1
 
-This integration uses official `v0.2.22` (`0.2.22-geely.1` / `versionCode 41001`). See the Geely safety boundaries in [GEELY-UPSTREAM-0.2.22.md](GEELY-UPSTREAM-0.2.22.md) and the adaptation plan in [GEELY-ROADMAP.md](GEELY-ROADMAP.md). The official release entry remains `:mobile:assembleRelease`; this fork refuses release builds without complete external authentication and signing inputs. The [owner-controlled cloud workflow](OWNER-CLOUD-RELEASE.md) (`.github/workflows/owner-release.yml` and `scripts/owner_release.py`) remains separately pinned to historical commit `75d45016f7a0cba1b5d01050c517066ea245c218` (`0.2.19-geely.1` / `38001`) and the locked official `0.2.18` APK identity input until updated in a separate review; updating source does not switch that input, execute an identity build, or establish CarPlay authentication or vehicle compatibility. No automatic public release-upload workflow is supplied.
+The Geely app is based on [DiPlay v0.2.22](GEELY-UPSTREAM-0.2.22.md). The mobile version is `0.2.22-geely.1` (version code `41001`). The [owner build](OWNER-CLOUD-RELEASE.md) checks the pinned source revision and version before using any signing inputs. Its artifact name comes from that verified version. Publication is a separate action.
 
 Source-only validation outputs are unsigned and contain no accessory identity. They are not installable standalone CarPlay deliveries. Do not publish them as the finished Geely release.
 
@@ -23,7 +23,7 @@ The `:common` and `:shared` modules are libraries.
 The applications use these libraries.
 
 If the installed app is **DiPlay map host**, you selected `:maphost` or its APK.
-Build `:mobile` and select `mobile-debug.apk` to install the main app.
+Select `:mobile` for the main app. The unsigned source build is for verification only.
 A command such as `./gradlew assembleDebug` can build more than one application.
 Use the module name in each build command to select the required application.
 
@@ -100,16 +100,16 @@ Select the APK from the `mobile` output directory.
 
 ## Check the source build
 
-Run the unit tests, lint checks, and main debug build:
+Run the same Android checks as the manual workflow.
 
 ```sh
-./gradlew :shared:testDebugUnitTest :common:testDebugUnitTest :mobile:lintDebug :mobile:assembleDebug
+./gradlew -I scripts/source-only.init.gradle :shared:testDebugUnitTest :common:testDebugUnitTest :home:testDebugUnitTest :mobile:lintDebug :home:lintDebug :maphost:lintDebug :mobile:assembleDebug :home:assembleDebug :maphost:assembleDebug
 ```
 
 Check that Gradle reports `BUILD SUCCESSFUL`.
 For the complete CI procedure, see [the Android workflow](../.github/workflows/android.yml).
-That workflow also checks and builds the `home` and `maphost` applications, and runs the Python public-tree and Geely contract suites (`check_public_tree.py`, `scripts/test_*.py`, `common/src/test/python/test_geely_0216_ui_boundary.py`, and `shared/src/test/python/test_*.py`).
-`.github/workflows/android.yml` and `pages.yml` are set to manual `workflow_dispatch`-only to avoid consuming free GitHub Actions quota; routine Gradle unit tests and builds can be run in an external cloud Linux environment (such as Codex Cloud) using the same command.
+The workflow also runs the Python public-tree and Geely contract suites (`check_public_tree.py`, `scripts/test_*.py`, `common/src/test/python/test_geely_0216_ui_boundary.py`, and `shared/src/test/python/test_*.py`).
+Both Android checks and Pages require manual dispatch.
 On macOS, set `TMPDIR=/private/tmp` when running `scripts/test_owner_release.py` because `/var` is a symlink to `/private/var` and `owner_release.py` rejects symlinked paths.
 
 ## Build a standalone car-test APK
@@ -181,7 +181,7 @@ The five variable names above are configuration inputs, not materials supplied b
 
 After `:mobile:assembleRelease`, the owner must verify the package/version, intended signing-certificate fingerprint, three supported ABIs and release artifact checksum. Validate installation and core iPhone/vehicle behavior before describing the APK as compatible. Preserve the same signing key for subsequent updates.
 
-The pinned official repository exposes source-check CI, not an authenticated full-APK publication workflow. Publishing the finished APK to `xiaoshengwpp/DiPlay-Geely` Releases additionally requires repository/release-upload access through an authorized owner-controlled channel. No upload was performed by this source integration. Upload only the reviewed release APK and safe provenance/checksum information, never a keystore, password, loose authentication asset or raw build environment. The authentication identity is extractable from a full APK; the owner must control and authorize that release. Current source-validation success does not satisfy these outstanding authentication, signing, device-validation and publication steps.
+Use the [owner build guide](OWNER-CLOUD-RELEASE.md) to check the artifact before distribution. Never publish signing inputs, loose authentication assets or raw build logs.
 
 ## Correct build problems
 
