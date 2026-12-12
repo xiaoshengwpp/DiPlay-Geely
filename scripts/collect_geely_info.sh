@@ -6,6 +6,7 @@
 set -u
 
 QUICK_MODE=0
+CHECK_ONLY=0
 CUSTOM_OUT=""
 SERIAL="${ANDROID_SERIAL:-}"
 LOGCAT_PID=""
@@ -17,7 +18,7 @@ OUT_DIR=""
 
 usage() {
   cat <<'EOF'
-DiPlay-Geely 车机信息只读采集脚本（通用傻瓜版）
+DiPlay 星越 L 车机只读检查
 
 用途：
   在车辆安全停放并挂入 P 档时，通过 ADB 只读采集车机型号、系统版本、多屏参数、
@@ -32,12 +33,14 @@ DiPlay-Geely 车机信息只读采集脚本（通用傻瓜版）
   bash scripts/collect_geely_info.sh [选项]
 
 选项：
+  --check         仅在本机显示安装前检查结果，不保存采集文件，不安装或授权
   --quick         快速模式：跳过交互问答、动作录制与安装包拉取，约 15 秒采集基础信息
   --out <目录>    指定输出目录（默认：$HOME/geely_car_info_<时间戳>）
   --serial <序列号> 指定多台设备中的某一台 ADB 设备序列号
   -h, --help      显示本帮助信息并退出
 
 示例：
+  bash scripts/collect_geely_info.sh --check
   bash scripts/collect_geely_info.sh
   bash scripts/collect_geely_info.sh --quick
 EOF
@@ -45,6 +48,11 @@ EOF
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --check)
+      CHECK_ONLY=1
+      QUICK_MODE=1
+      shift
+      ;;
     --quick)
       QUICK_MODE=1
       shift
@@ -102,6 +110,7 @@ adb_cmd() {
 
 adb_shell_clean() {
   adb_cmd shell "$@" 2>/dev/null | tr -d '\r'
+  return "${PIPESTATUS[0]}"
 }
 
 start_live_logcat() {
@@ -128,6 +137,10 @@ stop_live_captures() {
 }
 
 print_banner() {
+  if [ "$CHECK_ONLY" -eq 1 ]; then
+    echo "DiPlay 星越 L 安装前检查 · 请停稳并挂 P 挡。本次只读，不安装或授权。"
+    return
+  fi
   echo "============================================================"
   echo "      DiPlay-Geely 吉利车机只读环境采集向导"
   echo "============================================================"
@@ -156,10 +169,10 @@ select_adb_device() {
   if [ -n "$SERIAL" ]; then
     state=$(adb -s "$SERIAL" get-state 2>/dev/null | tr -d '\r')
     if [ "$state" != "device" ]; then
-      echo "错误：指定设备 '$SERIAL' 当前状态为 '${state:-未连接}'。" >&2
+      echo "指定设备未连接或未授权，请检查连接。" >&2
       exit 1
     fi
-    echo "已锁定指定设备：$SERIAL"
+    echo "已选中指定设备。"
     return
   fi
 
@@ -168,34 +181,36 @@ select_adb_device() {
     ready_list=$(printf '%s\n' "$dev_lines" | awk '$2 == "device" { print $1 }')
     unauth_list=$(printf '%s\n' "$dev_lines" | awk '$2 == "unauthorized" { print $1 }')
 
-    ready_count=0
-    if [ -n "$ready_list" ]; then
-      ready_count=$(printf '%s\n' "$ready_list" | wc -l | tr -d ' ')
+    ready_count=$(printf '%s\n' "$ready_list" | awk 'NF { count++ } END { print count+0 }')
+    device_count=$(printf '%s\n' "$dev_lines" | awk 'NF { count++ } END { print count+0 }')
+    if [ "$QUICK_MODE" -eq 1 ] && [ "$device_count" -gt 1 ]; then
+      echo "检测到多个设备，已停止。请只连接车机，或用 --serial 指定设备。" >&2
+      exit 1
     fi
 
-    if [ "$ready_count" -eq 1 ]; then
+    if [ "$ready_count" -eq 1 ] && [ "$device_count" -eq 1 ]; then
       SERIAL="$ready_list"
+      if [ "$CHECK_ONLY" -eq 1 ]; then return; fi
       model=$(adb -s "$SERIAL" shell getprop ro.product.model 2>/dev/null | tr -d '\r')
       echo ""
-      echo "已检测到车机：$SERIAL（型号：${model:-未知}）"
+      echo "已检测到设备：${SERIAL}（型号：${model:-未知}）"
       return
-    elif [ "$ready_count" -gt 1 ]; then
+    elif [ "$ready_count" -gt 0 ]; then
       echo ""
-      echo "检测到多台已连接的 ADB 设备，请输入序号选择车机："
+      echo "检测到多个设备，请从已授权设备中选择车机。若未列出车机，输入 q 退出。"
       idx=1
       printf '%s\n' "$ready_list" | while IFS= read -r id; do
         m=$(adb -s "$id" shell getprop ro.product.model 2>/dev/null | tr -d '\r')
         echo "  [$idx] $id (${m:-未知型号})"
         idx=$((idx + 1))
       done
-      if [ "$QUICK_MODE" -eq 1 ]; then
-        SERIAL=$(printf '%s\n' "$ready_list" | head -n 1)
-        echo "快速模式自动选择第一台：$SERIAL"
-        return
-      fi
       printf "请输入序号（1-%s）：" "$ready_count"
-      read -r pick
-      chosen=$(printf '%s\n' "$ready_list" | sed -n "${pick}p" 2>/dev/null)
+      read -r pick || exit 1
+      case "$pick" in
+        q|Q) exit 0 ;;
+        ''|*[!0-9]*) echo "请输入设备序号或 q。"; continue ;;
+      esac
+      chosen=$(printf '%s\n' "$ready_list" | awk -v idx="$pick" 'NR == idx')
       if [ -n "$chosen" ]; then
         SERIAL="$chosen"
         echo "已选择设备：$SERIAL"
@@ -205,28 +220,77 @@ select_adb_device() {
       continue
     fi
 
-    echo ""
     if [ -n "$unauth_list" ]; then
-      echo "[等待车机授权] 检测到设备未授权（unauthorized）："
-      echo "  请在车机屏幕上点击【允许 USB 调试】（建议勾选始终允许）。"
+      echo "设备尚未授权。请核对车机上的提示是否来自自己的电脑。"
+    elif [ "$device_count" -gt 0 ]; then
+      echo "设备暂时离线，未读取车机信息。"
     else
-      echo "[未检测到车机] 请按下面 3 项排查："
-      echo "  1) 车机是否已在工程模式/开发者选项里开启 ADB 调试；"
-      echo "  2) 数据线是否为支持传输数据的双头线（不要用纯充电线）；"
-      echo "  3) 是否插在车机支持数据传输的 USB 口。"
+      echo "电脑尚未识别到车机调试连接。仅连接同一热点或插上充电线无法确认调试连接。"
     fi
 
     if [ "$QUICK_MODE" -eq 1 ]; then
-      echo "快速模式未能连接到已授权设备，退出。" >&2
       exit 1
     fi
     printf "处理好后按【回车】重试，或输入 q 退出："
-    read -r retry_ans
+    read -r retry_ans || exit 1
     if [ "$retry_ans" = "q" ] || [ "$retry_ans" = "Q" ]; then
       echo "已退出采集，未对车机做任何操作。"
       exit 0
     fi
   done
+}
+
+check_geely_head_unit() {
+  # Both the 0.2.18 preview and the 0.2.22 mobile app use these installation requirements.
+  local package=io.github.xiaoshengwpp.diplay.geely
+  local observed=rb-geely-idc20_oneos_kx11-a3-sop_bosch_dev_2026.12.3
+  local model builds sdk abis packages size displays
+  model=$(adb_shell_clean getprop ro.product.model)
+  builds=$(
+    adb_shell_clean getprop ro.build.display.id
+    adb_shell_clean getprop ro.build.version.incremental
+  )
+  if printf '%s\n' "$builds" | grep -Fxiq "$observed"; then
+    echo "车机版本与已记录的星越 L 揽星版一致。"
+  elif printf '%s\n' "$model" | grep -Eiq '(^|[ _-])KX11([ _-]|$)'; then
+    echo "识别到星越 L 车型线索，具体版本待确认。"
+  elif [ -z "$1" ]; then
+    echo "未识别出目标车机，已停止。确认设备后可用 --serial 指定。" >&2
+    return 1
+  else
+    echo "指定设备的车型待确认。"
+  fi
+
+  sdk=$(adb_shell_clean getprop ro.build.version.sdk)
+  if ! [[ "$sdk" =~ ^[0-9]+$ ]]; then
+    echo "系统版本未知。"
+  elif [ "$sdk" -ge 25 ]; then
+    echo "系统版本满足最低要求（API ${sdk}）。"
+  else
+    echo "系统版本低于最低要求（API ${sdk}，需要 25 或更高）。"
+  fi
+  abis=$(adb_shell_clean getprop ro.product.cpu.abilist)
+  case ",$abis," in
+    *,arm64-v8a,*|*,armeabi-v7a,*|*,x86_64,*) echo "处理器架构匹配。" ;;
+    ,,|*,unknown,*|*[!a-zA-Z0-9_,-]*) echo "处理器架构未知。" ;;
+    *) echo "处理器架构不匹配。" ;;
+  esac
+
+  # Include retained app data. The package-manager filter is a substring search.
+  if ! packages=$(adb_shell_clean pm list packages -u "$package"); then
+    echo "无法确认是否已有同名应用，请勿覆盖。"
+  elif printf '%s\n' "$packages" | grep -Fxq "package:$package"; then
+    echo "发现吉利版应用或保留数据，请勿覆盖。"
+  elif printf '%s\n' "$packages" | grep -Evq '^(package:[a-zA-Z0-9_.]+)?$'; then
+    echo "无法确认是否已有同名应用，请勿覆盖。"
+  else
+    echo "未查到同名应用记录。"
+  fi
+
+  size=$(adb_shell_clean wm size | sed -nE 's/^Physical size: ([0-9]+x[0-9]+)$/\1/p')
+  displays=$(adb_shell_clean dumpsys display | sed -nE 's/^[[:space:]]*Logical Displays: size=([0-9]+)$/\1/p')
+  echo "默认屏分辨率 ${size:-未知}，系统报告的逻辑屏幕数 ${displays:-未知}。"
+  echo "以上信息不能确认车机允许安装，也不能确认副驾屏、仪表或抬头显示可用。"
 }
 
 collect_user_notes() {
@@ -413,7 +477,7 @@ run_optional_apk_pull() {
       esac
     done < "$RAW_DIR/packages_key.txt"
   fi
-  echo "本地分析文件已保存在：$LOCAL_ONLY_DIR（若系统 APK 缺少 classes.dex，可按需排查车机同目录 oat/）"
+  echo "本地分析文件已保存在：${LOCAL_ONLY_DIR}（若系统 APK 缺少 classes.dex，可按需排查车机同目录 oat/）"
 }
 
 get_prop_value() {
@@ -446,7 +510,9 @@ generate_summary_and_privacy() {
     echo "ro.build.version.release=$(get_prop_value ro.build.version.release)"
     echo "ro.build.version.sdk=$(get_prop_value ro.build.version.sdk)"
     echo "ro.product.cpu.abi=$(get_prop_value ro.product.cpu.abi)"
+    echo "ro.product.cpu.abilist=$(get_prop_value ro.product.cpu.abilist)"
     echo "ro.build.display.id=$(get_prop_value ro.build.display.id)"
+    echo "ro.build.version.incremental=$(get_prop_value ro.build.version.incremental)"
     echo ""
     echo "--- 屏幕与分辨率 ---"
     cat "$RAW_DIR/display_basic.txt" 2>/dev/null || true
@@ -491,6 +557,8 @@ IPV4_RE = re.compile(r"\b(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-
 IPV6_RE = re.compile(r"\b(?:[0-9A-Fa-f]{1,4}:){3,7}[0-9A-Fa-f:]{1,4}\b")
 EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 CN_PHONE_RE = re.compile(r"(?<!\d)(1[3-9]\d{9})(?!\d)")
+# Vendor identifiers may appear inside a property, JSON or a prefixed log message.
+GEELY_ID_RE = re.compile(r"ihuid|xdsn", re.IGNORECASE)
 VIN_INLINE_RE = re.compile(r"(?i)\b(vin\s*[:=]\s*)([A-HJ-NPR-Z0-9]{17})\b")
 
 def mask_ip(m):
@@ -502,6 +570,9 @@ def mask_ip(m):
 def redact_text(text):
     out_lines = []
     for line in text.splitlines(keepends=True):
+        if GEELY_ID_RE.search(line):
+            out_lines.append("<REDACTED_GEELY_ID>\n")
+            continue
         m = SENSITIVE_KEYS.match(line.rstrip("\r\n"))
         if m:
             eol = "\n" if line.endswith("\n") else ""
@@ -523,6 +594,7 @@ PYEOF
       [ -f "$p" ] || continue
       base=$(basename "$p")
       sed -E \
+        -e 's/.*([Ii][Hh][Uu][Ii][Dd]|[Xx][Dd][Ss][Nn]).*/<REDACTED_GEELY_ID>/' \
         -e 's/([Ss][Ee][Rr][Ii][Aa][Ll][Nn][Oo]|[Ii][Mm][Ee][Ii]|[Ii][Mm][Ss][Ii]|[Ii][Cc][Cc][Ii][Dd]|[Vv][Ii][Nn]|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Pp][Ss][Kk]|[Tt][Oo][Kk][Ee][Nn]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Ss][Ss][Ii][Dd])([^:=]*[:=][[:space:]]*).*/\1\2<REDACTED>/g' \
         -e 's/[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}/<REDACTED_MAC>/g' \
         "$p" > "$SHARE_DIR/$base"
@@ -545,7 +617,8 @@ EOF
   ts=$(date '+%Y%m%d_%H%M%S')
   archive_path="$OUT_DIR/geely_info_shareable_${ts}.tar.gz"
   if command -v tar >/dev/null 2>&1; then
-    tar -czf "$archive_path" -C "$OUT_DIR" "shareable_redacted" 2>/dev/null || true
+    # Keep macOS extended attributes and AppleDouble sidecars out of the shareable archive.
+    COPYFILE_DISABLE=1 tar -czf "$archive_path" -C "$OUT_DIR" "shareable_redacted" 2>/dev/null || true
   fi
 
   echo ""
@@ -568,9 +641,14 @@ EOF
 }
 
 main() {
+  local requested_serial="$SERIAL"
   print_banner
   check_adb_installed
   select_adb_device
+  if [ "$CHECK_ONLY" -eq 1 ]; then
+    check_geely_head_unit "$requested_serial"
+    return
+  fi
 
   if [ -n "$CUSTOM_OUT" ]; then
     OUT_DIR="$CUSTOM_OUT"
