@@ -22,6 +22,34 @@ class GeelyWindowGeometryTest {
         assertEquals(0 to 0, history.maximumFor(4))
     }
 
+    @Test fun splitAndWideWindowsNeverCreateAnUnobservedFullScreenSize() {
+        var saved = 0 to 0
+        val history = GeelyWindowHistory({ saved }, { width, height -> saved = width to height })
+        history.record(0, 1440, 399)
+        history.record(0, 1280, 720)
+        assertEquals(1280 to 720, saved)
+        history.record(0, 1440, 399)
+        assertEquals(1280 to 720, history.maximumFor(0))
+        assertEquals(1440 to 399, history.referenceFor(0, 1440, 399))
+        history.record(0, 1920, 720)
+        assertEquals(1920 to 720, saved)
+        assertEquals(1920 to 720, history.referenceFor(0, 1440, 399))
+        history.record(4, 720, 1920)
+        history.record(4, 1920, 720)
+        assertEquals(1920 to 720, history.maximumFor(4))
+        assertEquals(saved, history.maximumFor(0))
+    }
+
+    @Test fun incompleteMeasurementsDoNotChangeTheLastValidWindow() {
+        var saved = 0 to 0
+        val history = GeelyWindowHistory({ saved }, { width, height -> saved = width to height })
+        history.record(0, 1920, 720)
+        history.record(0, 2400, 0)
+        history.record(0, -1, 1080)
+        assertEquals(1920 to 720, saved)
+        assertEquals(saved, history.maximumFor(0))
+    }
+
     @Test fun insetsAreSubtractedFromTheActualWindowRatherThanSummedDisplays() {
         val full = GeelyWindowGeometry(1920, 1080, 0, 48, 0, 72)
         val split = full.copy(width = 720)

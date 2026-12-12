@@ -21,7 +21,8 @@ internal object GeelyDisplayCapabilities {
         // Settings can be on a different display from the active CarPlay task.
         val host = CarPlayScreen.current() ?: context as? Activity
         @Suppress("DEPRECATION")
-        val hostDisplayId = host?.windowManager?.defaultDisplay?.displayId
+        val hostDisplayId = host?.window?.peekDecorView()?.display?.displayId
+            ?: host?.windowManager?.defaultDisplay?.displayId
         val presentationIds = runCatching {
             manager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).map { it.displayId }.toSet()
         }.getOrElse {

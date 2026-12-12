@@ -57,9 +57,16 @@ internal class GeelyWindowHistory(
 
     fun record(displayId: Int, width: Int, height: Int) {
         val (previousWidth, previousHeight) = maximumFor(displayId)
-        if (width <= previousWidth && height <= previousHeight) return
-        maximum = maxOf(previousWidth, width) to maxOf(previousHeight, height)
-        if (displayId == Display.DEFAULT_DISPLAY) saveDefault(maximum.first, maximum.second)
+        if (width <= 0 || height <= 0 || (width == previousWidth && height == previousHeight)) return
+        // Keep one measured window. Independent maxima mix split windows or two rotations.
+        if (width.toLong() * height < previousWidth.toLong() * previousHeight) return
+        maximum = width to height
+        if (displayId == Display.DEFAULT_DISPLAY) saveDefault(width, height)
+    }
+
+    fun referenceFor(displayId: Int, width: Int, height: Int): Pair<Int, Int> {
+        val best = maximumFor(displayId)
+        return if (best.first >= width && best.second >= height) best else width to height
     }
 }
 

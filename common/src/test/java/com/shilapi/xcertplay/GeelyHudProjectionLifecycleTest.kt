@@ -34,11 +34,17 @@ class GeelyHudProjectionLifecycleTest {
         CarPlayGlance.setConnected(false)
         GeelyHudSelection.clear()
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        displayId = ShadowDisplayManager.addDisplay("w1280dp-h480dp-mdpi", 5)
-        shadowOf(activity.getSystemService(DisplayManager::class.java).getDisplay(displayId))
-            .setFlags(Display.FLAG_PRESENTATION)
+        displayId = addPublicPanel()
         projection = GeelyHudProjection(activity)
         projection.start()
+    }
+
+    private fun addPublicPanel(): Int {
+        // TYPE_VIRTUAL (5) is hidden from the public Android SDK.
+        val id = ShadowDisplayManager.addDisplay("w1280dp-h480dp-mdpi", 5)
+        shadowOf(activity.getSystemService(DisplayManager::class.java).getDisplay(id))
+            .setFlags(Display.FLAG_PRESENTATION)
+        return id
     }
 
     @After fun cleanup() {
@@ -100,6 +106,29 @@ class GeelyHudProjectionLifecycleTest {
         assertFalse(shown.isShowing)
         assertNull(presentation())
         assertEquals(displayId, GeelyHudSelection.selectedDisplayId())
+    }
+
+    @Test fun threeDisplaysOnlyShowGuidanceOnTheChosenPanelAndNeverSwitchOnRemoval() {
+        val other = addPublicPanel()
+        val displays = activity.getSystemService(DisplayManager::class.java)
+        guidance()
+        refresh()
+        val inventory = GeelyDisplayCapabilities.read(activity).displays
+        assertTrue(inventory.single { it.isDefault }.isHostDisplay)
+        assertEquals(setOf(displayId, other), inventory.filter { it.eligibleForManualHud }.map { it.displayId }.toSet())
+        assertNull(presentation())
+        assertTrue(GeelyHudSelection.select(activity, other))
+        refresh()
+        val shown = requireNotNull(presentation())
+        assertEquals(other, shown.display.displayId)
+        assertTrue(shown.isShowing)
+        ShadowDisplayManager.removeDisplay(other)
+        shadowOf(Looper.getMainLooper()).idle()
+        refresh()
+        assertFalse(shown.isShowing)
+        assertNull(GeelyHudSelection.selectedDisplayId())
+        assertNull(presentation())
+        assertNotNull(displays.getDisplay(displayId))
     }
 
     @Test fun removalRevokesSelectionWithoutFallingBack() {

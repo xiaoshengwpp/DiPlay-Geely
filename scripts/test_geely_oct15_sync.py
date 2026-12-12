@@ -38,7 +38,8 @@ class October15SyncTest(unittest.TestCase):
         source = (COMMON / 'CarPlayHostActivity.kt').read_text()
         route = source.split('val remappedMedia =', 1)[1].split('if (remappedMedia', 1)[0]
         self.assertIn('AirPlayPersistence.loadCarBluetoothAudio(this)', route)
-        self.assertIn('CarPlayMediaKeys.onExternalMediaKey', route)
+        self.assertIn('CarPlayMediaKeys.onForegroundMediaKey(CarPlayMediaButton.PLAY_PAUSE, owner) {', route)
+        self.assertNotIn('CarPlayMediaKeys.onExternalMediaKey', route)
         self.assertIn('revision == ForegroundWheelSettings.revision(this)', route)
         self.assertIn('generation == doubleSiriGeneration', route)
 

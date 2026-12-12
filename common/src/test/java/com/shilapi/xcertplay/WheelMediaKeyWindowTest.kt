@@ -213,6 +213,16 @@ class WheelMediaKeyWindowTest {
         verify(controller, never()).requestSiri(any(), any())
     }
 
+    @Test fun cancelledVoiceReleaseDoesNotOpenSiriOrBlockTheNextPress() {
+        assertTrue(host.dispatchKeyEvent(key(KeyEvent.KEYCODE_VOICE_ASSIST, true)))
+        val up = key(KeyEvent.KEYCODE_VOICE_ASSIST, false)
+        assertTrue(host.dispatchKeyEvent(KeyEvent.changeFlags(up, KeyEvent.FLAG_CANCELED)))
+        verify(controller, never()).requestSiri()
+        assertTrue(host.dispatchKeyEvent(key(KeyEvent.KEYCODE_VOICE_ASSIST, true)))
+        assertTrue(host.dispatchKeyEvent(up))
+        verify(controller, times(1)).requestSiri()
+    }
+
     @Test fun ownedLegacySiriReleaseIsConsumedButDoesNotInterruptANewCall() {
         assertTrue(host.dispatchKeyEvent(key(KeyEvent.KEYCODE_VOICE_ASSIST, true)))
         host.getSystemService(AudioManager::class.java).mode = AudioManager.MODE_IN_COMMUNICATION
@@ -297,6 +307,24 @@ class WheelMediaKeyWindowTest {
         ForegroundWheelSettings.setMediaPlayPause(host, true)
         ForegroundWheelSettings.assign(host, WheelZoomSettings.Role.MEDIA_PLAY_PAUSE,
             WheelKey(KeyEvent.KEYCODE_F9, 0, "?"))
+    }
+
+    @Test fun assignedPlayPauseAndGeelyEchoToggleOnceButANewTapStillWorks() {
+        enableForegroundMedia()
+        assertTrue(host.dispatchKeyEvent(key(KeyEvent.KEYCODE_F9, true)))
+        assertTrue(host.dispatchKeyEvent(key(KeyEvent.KEYCODE_F9, false)))
+        assertTrue(CarPlayMediaKeys.onExternalMediaKey(CarPlayMediaButton.PLAY_PAUSE, controller) { true })
+        verify(controller, times(1)).sendMediaButton(eq(CarPlayMediaButton.PLAY_PAUSE), any(), any())
+        assertTrue(host.dispatchKeyEvent(key(KeyEvent.KEYCODE_F9, true)))
+        verify(controller, times(2)).sendMediaButton(eq(CarPlayMediaButton.PLAY_PAUSE), any(), any())
+    }
+
+    @Test fun geelyPlayPauseAndAssignedWindowEchoToggleOnce() {
+        enableForegroundMedia()
+        assertTrue(CarPlayMediaKeys.onExternalMediaKey(CarPlayMediaButton.PLAY_PAUSE, controller) { true })
+        assertTrue(host.dispatchKeyEvent(key(KeyEvent.KEYCODE_F9, true)))
+        assertTrue(host.dispatchKeyEvent(key(KeyEvent.KEYCODE_F9, false)))
+        verify(controller, times(1)).sendMediaButton(eq(CarPlayMediaButton.PLAY_PAUSE), any(), any())
     }
 
     @Test fun foregroundOptInSendsOnePlayPauseForAnEntirePhysicalPress() {

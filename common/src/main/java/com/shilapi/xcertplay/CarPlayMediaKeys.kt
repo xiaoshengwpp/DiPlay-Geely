@@ -473,8 +473,9 @@ internal object CarPlayMediaKeys {
         return sent
     }
 
-    internal fun onForegroundMediaKey(index: Int, expectedController: CarPlayController?): Boolean =
-        send(index, "foreground", CarPlayMediaInputRoute.FOREGROUND, expectedController)
+    internal fun onForegroundMediaKey(index: Int, expectedController: CarPlayController?,
+        stillCurrent: () -> Boolean = { true }): Boolean =
+        send(index, "foreground", CarPlayMediaInputRoute.FOREGROUND, expectedController, stillCurrent)
 
     /** A private callback may not act on a controller or bridge generation that replaced its owner. */
     internal fun onExternalMediaKey(index: Int, expectedController: CarPlayController,

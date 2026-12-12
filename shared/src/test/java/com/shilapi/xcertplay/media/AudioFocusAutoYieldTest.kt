@@ -82,6 +82,25 @@ class AudioFocusAutoYieldTest {
         assertTrue(volumes(phone).isEmpty())
     }
 
+    @Test fun duckDuringTransientLossCannotBringBackMusicOverSpeech() {
+        val coordinator = coordinator()
+        val media = track(); val next = track(); val phone = track(); val navigation = track()
+        coordinator.acquire(media, AudioChannel.MEDIA, attributes)
+        coordinator.acquire(phone, AudioChannel.PHONE, attributes)
+        coordinator.acquire(navigation, AudioChannel.NAVIGATION, attributes)
+        coordinator.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        coordinator.onExternalFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        coordinator.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        coordinator.acquire(next, AudioChannel.MEDIA, attributes)
+        assertEquals(listOf(0.2f, 0f), volumes(media))
+        assertEquals(listOf(0f), volumes(next))
+        coordinator.onExternalFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(listOf(0.2f, 0f, 1f), volumes(media))
+        assertEquals(listOf(0f, 1f), volumes(next))
+        assertTrue(volumes(phone).isEmpty())
+        assertTrue(volumes(navigation).isEmpty())
+    }
+
     @Test fun optionOffKeepsTransientAudioAndFocusOffIgnoresForwardedEvents() {
         val optionOff = coordinator(autoYield = false)
         val first = track()

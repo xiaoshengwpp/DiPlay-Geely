@@ -116,8 +116,9 @@ object AirPlayPersistence {
     private const val KEY_SETTINGS_GESTURE_FINGERS = "settings_gesture_fingers"
     private const val KEY_WIDTH_PHYSICAL_MM = "display_width_physical_mm"
     private const val KEY_PHYSICAL_SIZE_BASIS = "display_physical_size_basis"
-    private const val KEY_MAX_DETECTED_WIDTH = "display_max_detected_width"
-    private const val KEY_MAX_DETECTED_HEIGHT = "display_max_detected_height"
+    // Relearn this derived cache once. Old independent maxima may describe no real window.
+    private const val KEY_MAX_DETECTED_WIDTH = "display_largest_window_width"
+    private const val KEY_MAX_DETECTED_HEIGHT = "display_largest_window_height"
     private const val KEY_RIGHT_HAND_DRIVE = "right_hand_drive"
     private const val KEY_HIDE_TOP_BAR = "hide_top_bar"
     private const val KEY_HIDE_BOTTOM_BAR = "hide_bottom_bar"

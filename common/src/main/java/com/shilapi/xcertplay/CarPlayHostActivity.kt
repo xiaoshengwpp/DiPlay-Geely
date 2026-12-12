@@ -1766,7 +1766,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         if (downOrUp && physicalKey in legacySiriPresses) {
             if (event.action == KeyEvent.ACTION_UP) {
                 legacySiriPresses.remove(physicalKey)?.let { (owner, session) ->
-                    requestLegacySiri(event.keyCode, owner, session)
+                    if (!event.isCanceled) requestLegacySiri(event.keyCode, owner, session)
                 }
             }
             return true
@@ -1800,7 +1800,7 @@ open class CarPlayHostActivity : ComponentActivity() {
                 val revision = ForegroundWheelSettings.revision(this)
                 val generation = doubleSiriGeneration
                 val sent = owner != null && session != null &&
-                    CarPlayMediaKeys.onExternalMediaKey(CarPlayMediaButton.PLAY_PAUSE, owner) {
+                    CarPlayMediaKeys.onForegroundMediaKey(CarPlayMediaButton.PLAY_PAUSE, owner) {
                         controller === owner && activeAirPlaySession === session &&
                             owner.activeAirPlaySessionToken() === token && session.mainScreenSessionToken() === token &&
                             revision == ForegroundWheelSettings.revision(this) && generation == doubleSiriGeneration &&
@@ -5331,12 +5331,12 @@ open class CarPlayHostActivity : ComponentActivity() {
     }
 
     private fun resolvePhysicalSize(size: DisplaySize): AirPlayPhysicalSizeMm {
-        val (maximumDetectedWidthPixels, maximumDetectedHeightPixels) = windowHistory.maximumFor(hostDisplay().displayId)
+        val (referenceWidth, referenceHeight) = windowHistory.referenceFor(hostDisplay().displayId, size.width, size.height)
         return AirPlayDisplaySettings.resolvePhysicalSizeMm(
             currentWidthPixels = size.width,
             currentHeightPixels = size.height,
-            maximumWidthPixels = maxOf(maximumDetectedWidthPixels, size.width),
-            maximumHeightPixels = maxOf(maximumDetectedHeightPixels, size.height),
+            maximumWidthPixels = referenceWidth,
+            maximumHeightPixels = referenceHeight,
             referenceMillimeters = widthPhysicalMm,
             basis = physicalSizeBasis,
         )
@@ -5779,11 +5779,9 @@ open class CarPlayHostActivity : ComponentActivity() {
         mfiTarget = AirPlayPersistence.loadMfiTarget(this)
         runCatching { DiPlayBootstrap.ensure(this, mfiTarget) }
         val config = createRuntimeConfig()
-        val (maximumDetectedWidthPixels, maximumDetectedHeightPixels) = windowHistory.maximumFor(hostDisplay().displayId)
-        val effectiveSize = if (isMultiWindowActive() && !AirPlayPersistence.loadAdaptPipResolution(this) &&
-            maximumDetectedWidthPixels >= size.width && maximumDetectedHeightPixels >= size.height &&
-            (maximumDetectedWidthPixels > size.width || maximumDetectedHeightPixels > size.height)) {
-            DisplaySize(maximumDetectedWidthPixels, maximumDetectedHeightPixels)
+        val effectiveSize = if (isMultiWindowActive() && !AirPlayPersistence.loadAdaptPipResolution(this)) {
+            val (width, height) = windowHistory.referenceFor(hostDisplay().displayId, size.width, size.height)
+            DisplaySize(width, height)
         } else {
             size
         }
