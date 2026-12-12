@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
-- name: 吉利反馈与日志导出指南
-  url: https://github.com/xiaoshengwpp/DiPlay-Geely#问题反馈与兼容性共建
-  about: 先核对版本、导出步骤、日志保留范围及隐私注意事项
+- name: 车主反馈与隐私提醒
+  url: https://github.com/xiaoshengwpp/DiPlay-Geely#车主反馈
+  about: 查看反馈时需要提供哪些信息，以及哪些内容不宜公开

@@ -1,8 +1,4 @@
 
-# DiPlay-Geely 0.2.22-geely.1 · 2026-12-12
-
-本轮 [KX11-A3 源码验证](GEELY-ROADMAP.md#本轮代码与测试)覆盖 3,747 项 Android 单测、155 项 Python 测试、Lint 和三个模块的源码构建。目标车机尚未安装应用，[实车验收](GEELY-ROADMAP.md#实车验收清单)另行记录。下文保留上游项目的历史测试数据。
-
 # DiPlay 0.2.21 — 2026-10-17
 
 - The reviewed application baseline, main `9509960e` (tree `9398fad30eb32423be703bb947d93c80f3f13dc4`, after #908 and its release notes, #911), passed the full source workflow: **3,093 unit cases, 3,092 passed and one expected macOS wildcard-bind assumption skip**, zero failures/errors. Counts: 1,602 shared, 1,485 common and six Home. Mobile/Home/map-host debug lint reported zero errors, and all three identity-free debug APK builds passed.

@@ -1,98 +1,94 @@
-name: 吉利故障反馈
-description: 报告连接、声音、显示或其他可复现问题
-title: '[故障] 车型 / 固件 - 简述问题'
+name: 使用问题
+description: 反馈画面、声音、方向盘按键或其他功能异常
+title: '[使用问题] '
 body:
 - type: markdown
   attributes:
-    value: 请安全停车后测试。星越 L / 银河适配仍未验证；个人记录不等于整车系支持。Issues 和附件公开，先阅读 [日志与隐私指南](https://github.com/xiaoshengwpp/DiPlay-Geely#问题反馈与兼容性共建)。不得上传密码、令牌、MFi
-      / 配对材料或签名密钥；日志、截图、录屏须人工遮盖 VIN、车牌、电话 / 账号 / 设备标识、SSID / MAC / IP、位置及路线。
+    value: 请在停车后填写。[反馈内容和附件会公开](https://github.com/xiaoshengwpp/DiPlay-Geely#车主反馈)。请遮住车架号（VIN）、车牌、设备编号、账号、联系方式、位置和路线，不要上传密码、配对信息或完整日志。
 - type: input
   id: car
   attributes:
-    label: 车型 / 年款 / 配置
-    description: 银河请写具体车型；例如：星越 L / 2025 / 揽星
+    label: 车型、年款和配置
+    placeholder: 例如 2025 款星越 L 东方曜揽星版
   validations:
     required: true
 - type: textarea
   id: head_unit
   attributes:
-    label: 车机硬件、系统、完整固件与 Android 版本
-    description: 未知项写“未知”；不要附含 VIN 等信息的原始截图
+    label: 车机系统版本
+    description: 知道版本名称时填名称即可，无需上传车机信息页。
   validations:
-    required: true
+    required: false
 - type: textarea
   id: app_version
   attributes:
-    label: 应用版本与来源
-    description: 填下载发布页链接；自行构建填仓库、分支、提交 SHA。明确是本 fork、上游还是其他 fork
+    label: DiPlay 的版本
+    description: 可以在应用的「设置 → 关于」中查看。不清楚时可以写下载来源。
   validations:
     required: true
 - type: input
   id: phone
   attributes:
-    label: iPhone 型号与完整 iOS 版本
+    label: iPhone 型号和 iOS 版本
   validations:
-    required: true
+    required: false
 - type: input
   id: time
   attributes:
-    label: 测试日期、发生时间及时区
+    label: 大约什么时候使用的？
   validations:
-    required: true
+    required: false
 - type: dropdown
   id: transport
   attributes:
     label: 连接方式
     options:
-    - USB
-    - Wi-Fi Direct
-    - 车机热点
-    - LocalOnlyHotspot
-    - 多种（在步骤中逐项说明）
-    - 未知
+    - 有线
+    - 无线
+    - 两种都试过
+    - 尚未连接或不确定
   validations:
     required: true
 - type: textarea
   id: environment
   attributes:
-    label: 连接环境与相关设置
-    description: 无线频段 / 信道（如已知）、原车蓝牙是否同时连接、是否有其他投屏应用运行；勿填 SSID / 密码。显示问题附分辨率、帧率及缩放
+    label: 当时的使用环境
+    description: 可以补充是否连着原车蓝牙、是否在分屏使用，以及有没有同时打开其他投屏应用。
   validations:
     required: false
 - type: textarea
   id: reproduce
   attributes:
-    label: 复现步骤、频率与近期变化
-    description: 按顺序列步骤，写出现次数 / 测试次数、此前是否正常、最近升级或设置变化
+    label: 出现问题前做了什么？
+    description: 按顺序描述操作，说明问题偶尔出现还是每次都会出现。
   validations:
     required: true
 - type: textarea
   id: expected
   attributes:
-    label: 预期结果
+    label: 你希望看到或听到什么？
   validations:
-    required: true
+    required: false
 - type: textarea
   id: actual
   attributes:
-    label: 实际结果：连接与音频分开写
-    description: 连接：能否进入 CarPlay、黑屏 / 断线 / 重连情况；音频：媒体、导航、Siri、通话逐项写正常 / 异常 / 未测，输出位置及切换恢复情况
+    label: 实际发生了什么？
+    description: 如果与声音有关，请说明是音乐、导航播报、Siri 还是通话，以及之后是否恢复。
   validations:
     required: true
 - type: textarea
   id: diagnostics
   attributes:
-    label: 经人工审查的最少必要日志 / 截图
-    description: 首页 → 设置 → 诊断 → 保存诊断报告。Android 10+ 默认 Downloads/DiPlay；Android 9 选择位置。优先贴相关时间段脱敏片段；必要且整份安全才附报告。不可导出则写步骤和错误，不要求
-      ADB。
+    label: 提示文字或截图
+    description: 填写与问题直接相关的内容即可。上传前请先遮住个人信息。
   validations:
     required: false
 - type: checkboxes
   id: safety
   attributes:
-    label: 提交前检查
+    label: 提交前确认
     options:
-    - label: 测试、日志导出与设置变更均在安全停车时进行
+    - label: 我在车辆安全停稳后操作。
       required: true
-    - label: 已人工检查所填信息及附件，无上述个人信息、密码或密钥；知道议题和附件公开
+    - label: 我知道内容会公开，已检查文字和附件，移除了个人信息、密码和密钥。
       required: true
