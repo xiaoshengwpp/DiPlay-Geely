@@ -1,3 +1,7 @@
+# DiPlay-Geely 0.2.22-geely.1 · 未发布
+
+2026-12-12 的源码已包含上游 v0.2.22、ECARX 服务重试、多屏窗口修复和 KX11-A3 诊断。详见[更新记录](../CHANGELOG.md)和[星越 L 实车验收清单](GEELY-ROADMAP.md#实车验收清单)。当前没有同版本签名发行包，尚未在目标车机上验证连接、音频、方控或投屏。下方为历史版本记录。
+
 # DiPlay-Geely 0.2.21-geely.1 source review
 
 Integrates the official 0.2.21 source while retaining the Geely product boundaries. See [scope, exclusions and validation](GEELY-UPSTREAM-0.2.21.md). Source metadata is `0.2.21-geely.1` / `40001`; this is not a signed release or a vehicle acceptance result.

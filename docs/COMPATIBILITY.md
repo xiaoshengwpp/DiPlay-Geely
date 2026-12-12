@@ -1,5 +1,7 @@
 # Compatibility
 
+> **吉利版请查看[2025 款星越 L 揽星的分项进度](../README.md#星越-l-适配进度)。** 下文为上游兼容性说明。其他车型和固件的结果不能替代 [KX11-A3 实车验收](GEELY-ROADMAP.md#实车验收清单)。
+
 This public preview is an independent receiver, not an Apple-certified CarPlay accessory. The experimental bundled accessory identity is extractable and its future acceptance is not guaranteed.
 
 | Area | Current scope |

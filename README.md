@@ -1,58 +1,36 @@
-# DiPlay-Geely · 吉利车机社区适配
+# DiPlay-Geely · 吉利星越 L 三联屏适配
 
-本项目基于原始上游 [shihabal3amri/DiPlay](https://github.com/shihabal3amri/DiPlay) 开发，面向 **2025 款吉利星越 L 揽星（银河 OS · 三联屏）**开展社区适配，欢迎车主、开发者和测试者一起共建。“银河 OS”仅描述该目标车辆的系统背景，不表示覆盖银河品牌其他车型。
+基于 [shihabal3amri/DiPlay](https://github.com/shihabal3amri/DiPlay) 开发，优先适配 **2025 款吉利星越 L 东方曜揽星版**。连接、显示、音频和车辆接口都在一个应用内，无需另装车桥。默认使用简体中文，保留用户已选的语言。
 
-**当前阶段：适配准备中，尚未完成实车验证。** 已隔离非吉利车辆专属功能；未手动设置语言时默认简体中文，并保留已有语言选择。上游主要支持 BYD；其兼容性结论不能直接套用于星越 L。
+## 星越 L 适配进度
 
-Community adaptation based on [shihabal3amri/DiPlay](https://github.com/shihabal3amri/DiPlay) for the Geely Xingyue L 2025 Lanxing trim only. Not yet vehicle-tested; no verified compatibility or installable release is claimed.
+**2026-12-12 · 已完成首轮车机信息采集和源码测试，尚未装车。** 目标车机工程页显示 `KX11-A3`。车机浏览器能打开测试页，下载时提示“不支持的功能”，未进入系统安装器。USB 和无线 ADB 均未连通。下一步是确认这台车机支持的安装方式、Android 版本和处理器架构。
 
-## 预期目标与第一优先级
+| 功能 | 已完成 | 还需在这台车上验证 |
+| --- | --- | --- |
+| 安装与连接 | 已记录工程版本和浏览器表现。源码保留有线重连、无线网络选择 | 签名包能否安装、桌面能否启动、有线与无线 CarPlay 能否分别连接和重连 |
+| 中控与触控 | 按屏幕分开记录窗口尺寸，副屏不沿用默认屏分屏比例。已用浏览器报告的 1920 × 720 屏幕和 1440 × 399 窗口做触控回归 | 原生窗口大小、系统栏避让、全屏和分屏切换后的边缘点击 |
+| 副驾屏、仪表与 HUD | 已确认副驾屏外设记录。手动导航提示会避开 CarPlay 当前所在屏 | Android 向应用开放了哪些屏幕、每块屏幕的用途和退出后能否恢复原厂显示。三指飞屏未实现 |
+| 音频、Siri 与方控 | 诊断报告可检查麦克风选项和方控服务信息。蓝牙音频下仅向车机订阅语音键 | 车内收音、导航和通话结束后音乐恢复、按一次只切一首歌 |
+| 只读车速与挡位 | 已合入 ECARX 服务启动慢或中断后的重试逻辑 | 当前固件是否允许读取，读数和单位是否正确 |
 
-本项目采用**单应用**形态（所有适配直接集成在 `DiPlay-Geely` 主应用内，无需额外安装配套应用）。当前第一优先级聚焦 **2025 款吉利星越 L 揽星（银河 OS · 三联屏）** 的以下能力，各项均处于规划与源码准备中、尚未完成实车验证：
-
-1. **CarPlay 基础连接**：支持有线与无线 CarPlay 连接，兼顾吉利车机应用入口与稳定重连。
-2. **三联屏适配**：中控主屏比例、安全区与触控体验准确，不与原厂多屏显示冲突。
-3. **音频适配**：媒体播放、导航播报、语音助手与通话四类声音互不干扰，打断后可正常恢复。
-4. **方向盘方控适配**：支持切歌、播放/暂停与语音唤醒等常用方向盘按键，不与原车控制冲突。
-5. **HUD 抬头显示与仪表导航**：将导航指引安全输出至原车 HUD / 仪表区域，并在结束时恢复原厂显示。
-6. **后续体验规划**：探索三指飞屏联动与基础只读车况显示等体验提升。
+[查看 KX11-A3 实车记录](docs/GEELY-ROADMAP.md#kx11-a3-实车记录) · [分项验收清单](docs/GEELY-ROADMAP.md#实车验收清单) · [同车型开源项目对照](docs/GEELY-ROADMAP.md#同车型开源项目对照)
 
 ## 版本与下载
 
-本分支沿用原始上游版本并增加星越 L 适配修订号：当前源码版本为 **`0.2.22-geely.1`**（独立包名 `io.github.xiaoshengwpp.diplay.geely`，默认桌面名称为“DiPlay 星越 L”）。
-
-- 可安装 APK 统一在[本仓库 GitHub Releases](https://github.com/xiaoshengwpp/DiPlay-Geely/releases)发布（当前最新已发布包仍为历史版本 `v0.2.18-geely.1`）；源码构建检查产物不含认证资产，不能直接当成可安装成品
-- 发布说明会逐项列出已测 / 未测项目、目标固件与已知限制；目前所有实车连接、音频及交互均仍为未测状态
-- 需要从源码构建或查看内部适配资料的开发者，请参见 [构建指南](docs/BUILD.md) 与 [docs/GEELY-ROADMAP.md](docs/GEELY-ROADMAP.md)
-
-### 安装与升级
-
-本分支使用独立包名 `io.github.xiaoshengwpp.diplay.geely`，可与上游版本并存；但同一时间请勿运行多个投屏应用争抢连接或声音。后续同分支升级需保留相同签名与更高版本，覆盖安装即可保留本地设置。所有安装和验证请在车辆安全停放后进行。
-
-## 兼容性记录
-
-| 目标车型 / 范围 | 车机背景 | 连接、音频及交互验证 | 状态 |
-| --- | --- | --- | --- |
-| 吉利星越 L 2025 款（揽星） | 银河 OS 2.5，三联屏 | 尚未实测 | 适配准备中 / 未验证 |
-
-不得以某一车型或固件的结果推断整个车系可用。仪表、HUD、方向盘按键和三联屏交互均需实车逐项验证。
+- **当前源码**为 [`0.2.22-geely.1`](gradle/geely-version.properties)（`41001`）。[本轮代码](https://github.com/xiaoshengwpp/DiPlay-Geely/commit/b8d1d9f320274b38cc1581b0fa82080ae020e287)通过 3,747 项 Android 单测和 155 项 Python 测试。三个模块均构建成功，Lint 共 0 个错误、30 个警告。检查产物未签名，不含运行时认证资产。
+- **可下载的历史预发布包**为 [`v0.2.18-geely.1`](https://github.com/xiaoshengwpp/DiPlay-Geely/releases/tag/v0.2.18-geely.1)，不含本轮 KX11-A3 改动。当前源码尚未发布对应的签名包。两个版本均未在这台车上验证 CarPlay。
+- 吉利版桌面名称为“DiPlay 星越 L”，正式包名为 `io.github.xiaoshengwpp.diplay.geely`。安装前请核对来源、签名和已装版本，避免多个投屏应用同时运行。[构建指南](docs/BUILD.md) · [更新记录](CHANGELOG.md)
 
 ## 帮忙采集车机信息（共建适配）
 
-如果你手头有 **2025 款星越 L 揽星**（或其他银河 OS 车机）并且有空闲时间，欢迎使用仓库自带的通用采集脚本帮忙收集一份脱敏车机信息，帮助我们更快完成适配。
+请将车停稳并挂 P 挡。若已有厂商支持的调试连接，先用 `adb devices -l` 确认目标设备状态为 `device`，再从仓库根目录运行[只读采集脚本](scripts/collect_geely_info.sh)。多台设备同时连接时加 `--serial <车机序列号>`。
 
-- 脚本位置：[`scripts/collect_geely_info.sh`](scripts/collect_geely_info.sh)
-- **安全说明**：脚本全程**纯只读**，带中文一步步引导，绝不会修改、禁用或卸载车机上的任何应用和系统设置。
+```sh
+bash scripts/collect_geely_info.sh --quick
+```
 
-### 3 步完成采集
-
-1. **准备电脑与连接线**：一台 macOS、Linux 或安装 Git Bash 的 Windows 电脑，一根支持传输数据的双头连接线，并提前装好 `adb`（macOS 可运行 `brew install android-platform-tools`；Ubuntu/Debian 可运行 `sudo apt install android-tools-adb`）。
-2. **安全停车后运行脚本**：将车辆安全停放并挂入 **P 档**，打开车机 ADB 调试并连上电脑，在项目根目录运行：
-   ```sh
-   bash scripts/collect_geely_info.sh
-   ```
-   （如果时间紧张，可运行 `bash scripts/collect_geely_info.sh --quick`，约 15 秒只采集基础环境；交互过程中任意可选录制步骤都可以直接输入 `s` 跳过。）
-3. **复查隐私并提交**：运行完成后，打开提示路径下的 `shareable_redacted/` 目录，先查看 `SUMMARY.txt` 和里面的文本文件，确认车架号（VIN）、车牌、手机号、个人账号、Wi-Fi 名称与密码等隐私信息已全部遮盖后，再附到 [本仓库 Issues](https://github.com/xiaoshengwpp/DiPlay-Geely/issues/new/choose)。**切勿上传任何原厂安装包或密钥文件。**
+未连通 ADB 时，可只提供车型、固件版本和屏幕上的提示。分享采集结果前，请逐项复查 `shareable_redacted/` 下的文件，遮盖车架号、设备序列号、账号、网络信息和位置。请勿上传原始日志、原厂安装包或密钥。
 
 ## 问题反馈与兼容性共建
 
@@ -84,13 +62,10 @@ Community adaptation based on [shihabal3amri/DiPlay](https://github.com/shihabal
 
 保留上游 `LICENSE`、`docs/licenses`、`docs/THIRD_PARTY_NOTICES.md` 及原有版权声明；分发修改时须遵守适用开源许可。本项目为独立社区适配，与吉利、Apple 或 BYD 无官方关联或背书。
 
-下方为保留的上游 README。其下载、版本和测试描述属于上游，**不代表本项目的吉利适配状态**。
-
----
-
 ## 上游 README（参考原文）
 
-下文所述发布与网站属于官方上游。本次不修改本 fork 网站；缺失的上游本地译文链接已改为官方版本链接。
+<details>
+<summary>展开上游 0.2.21 历史说明。下载链接、适用车型和验证结果仅适用于原项目。</summary>
 
 # DiPlay
 
@@ -159,3 +134,5 @@ This repository starts with a clean public source snapshot. Local research, test
 ## Local release packaging
 
 The release APK intentionally contains the experimental accessory identity. The Git repository and source archive exclude all accessory and Android signing keys; tests generate synthetic identities at runtime. Source/CI builds omit runtime identity assets by default. Local release builds explicitly select an external asset directory. Publishing the APK makes its bundled identity extractable; building locally does not preserve that identity's confidentiality.
+
+</details>

@@ -1,3 +1,12 @@
+# DiPlay-Geely 0.2.22-geely.1 — 2026-12-12 源码进展
+
+- 集成[上游 v0.2.22](docs/GEELY-UPSTREAM-0.2.22.md)，保留吉利单应用和独立包名。当前源码版本号为 `41001`。
+- [修复多屏窗口计算](https://github.com/xiaoshengwpp/DiPlay-Geely/commit/b8d1d9f320274b38cc1581b0fa82080ae020e287)。副屏不再沿用默认屏的历史尺寸和分屏比例，手动导航提示避开 CarPlay 当前所在屏。补充了星越 L 窗口缩放与触控回归用例。
+- 诊断报告新增 KX11-A3 工程版本比对、支持的 ABI、方控服务可访问性、Siri 计划音源和当前显示 ID。版本匹配不会自动启用方控或仪表投屏。
+- [合入 ECARX 传感器重试](https://github.com/xiaoshengwpp/DiPlay-Geely/commit/1af78939cc8f3e5b4d3d35e8f9a07b9eca42a662)，处理系统服务启动延迟和连接失效。
+
+[验证记录](docs/GEELY-ROADMAP.md#本轮代码与测试)覆盖 3,747 项 Android 单测、155 项 Python 测试、三个模块的 Lint 和源码构建。目标车机仅完成工程页与浏览器观察，未安装应用。本次没有发布签名 APK。
+
 # DiPlay-Geely 0.2.21-geely.1 — source candidate, 2026-10-19
 
 - Integrate official 0.2.21 source, with generation-fenced wired startup recovery, NCM traffic diagnostics, navigation-only PCM attenuation, nonfatal Opus failure handling and Bluetooth startup waiting.

@@ -1,5 +1,7 @@
 # Install and connect
 
+> **星越 L 车主请先看[吉利版安装进度](../README.md#版本与下载)。** 下方安装包、最低系统版本与步骤属于上游项目。本仓的 KX11-A3 尚未验证安装入口，详见[实车记录](GEELY-ROADMAP.md#kx11-a3-实车记录)。
+
 1. Park the car. Download `DiPlay-0.2.21.apk` from the [official release](https://github.com/shihabal3amri/DiPlay/releases/tag/v0.2.21), also linked on the [website](https://shihabal3amri.github.io/DiPlay/). The official app requires Android 7.0 or newer (API 24+); Android 7.0–8.1 support still needs vehicle testing.
 2. Install on the Android head unit using its supported APK installation method. Do not install on the iPhone. Use the same package/variant and a matching signing certificate for an in-place update that preserves settings and pairing records. Release-specific build and signing checks are recorded in [validation](VALIDATION.md); do not infer update compatibility from the filename.
 3. Open DiPlay. Grant the permissions requested for the features you use: Bluetooth/Nearby devices, Wi-Fi/Location on older Android, and microphone for Siri/calls. Allow notifications for connection controls.

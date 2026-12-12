@@ -1,12 +1,15 @@
 # DiPlay 吉利星越 L 适配版（0.2.22-geely.1）
 
-本项目基于原始上游 [shihabal3amri/DiPlay](https://github.com/shihabal3amri/DiPlay) 开发，采用**单应用**形态（无需额外安装配套应用），第一优先级目标为 **2025 款吉利星越 L 揽星（银河 OS · 三联屏）**。当前重点规划适配 **CarPlay 连接、三联屏显示与触控、音频与语音、方向盘方控、HUD 抬头显示与仪表导航**（并探索三指飞屏等体验），**尚未完成实车验证**。
+本项目基于 [shihabal3amri/DiPlay](https://github.com/shihabal3amri/DiPlay)，优先适配 **2025 款星越 L 东方曜揽星版三联屏**。吉利功能集成在一个应用内，默认使用简体中文，保留已有语言选择。
 
-有时间的车主欢迎用通用只读采集脚本 [`scripts/collect_geely_info.sh`](scripts/collect_geely_info.sh)（车停稳挂 P 档后运行 `bash scripts/collect_geely_info.sh`）帮忙收集脱敏车机信息共建适配，详细步骤与隐私复查要求见 [主 README 说明](README.md#帮忙采集车机信息共建适配)；故障反馈请前往 [本仓库 Issues](https://github.com/xiaoshengwpp/DiPlay-Geely/issues/new/choose)。可安装版本统一从 [Releases](https://github.com/xiaoshengwpp/DiPlay-Geely/releases) 提供（当前最新已发布包仍为历史版本 `v0.2.18-geely.1`）。
+**截至 2026-12-12，KX11-A3 已完成工程页和浏览器信息采集，尚未安装应用。** 主分支已加入多屏窗口隔离、固件与方控诊断、ECARX 传感器重试，并通过源码测试。车机浏览器下载受限，尚未验证安装、CarPlay、车内音频、按键或仪表显示。
 
-本分支保留吉利边界：禁用比亚迪专属功能，未手动设置语言时默认使用简体中文并保留已有选择。开发者构建与内部适配资料见 [构建指南](docs/BUILD.md) 与 [路线图文档](docs/GEELY-ROADMAP.md)。下方保留上游原文说明用于参考。
+[星越 L 适配进度](README.md#星越-l-适配进度) · [实车记录与验收清单](docs/GEELY-ROADMAP.md#kx11-a3-实车记录) · [只读采集与隐私复查](README.md#帮忙采集车机信息共建适配) · [构建指南](docs/BUILD.md) · [问题反馈](https://github.com/xiaoshengwpp/DiPlay-Geely/issues/new/choose)
 
----
+本仓可下载的 [`v0.2.18-geely.1` 预发布包](https://github.com/xiaoshengwpp/DiPlay-Geely/releases/tag/v0.2.18-geely.1) 早于本轮改动。`0.2.22-geely.1` 仍为源码版本。
+
+<details>
+<summary>展开上游 0.2.21 中文历史说明。下方下载和车型信息仅适用于原项目。</summary>
 
 # DiPlay
 
@@ -50,6 +53,4 @@ Wi-Fi Direct 现支持 Android 7.0–9 的旧版建组路径，使用系统返�
 
 标准导航小组件需要支持 Android 小组件的启动器；比亚迪内置主页不接受任意小组件。悬浮地图和嵌入地图需要启用“CarPlay 仪表地图”。应用及网站源代码包含英语、简体中文、繁体中文（台湾）、阿拉伯语、俄语、乌克兰语、西班牙语和日语。应用的香港／澳门及 Hant 选择使用台湾译文，不宣称提供独立地区翻译。[繁体中文说明](https://github.com/shihabal3amri/DiPlay/blob/v0.2.20/README.zh-TW.md)提供安装、设置、隐私和构建指南。源代码、构建说明及许可证随版本提供。
 
-## 说明边界
-
-以上中文内容为原始上游说明译文，已发布 `v0.2.18-geely.1` 不因文档整理而变化；当前所有实车适配仍在推进中，源码构建不代表星越 L 已验证可用。更多中文目标说明与采集指引见 [README.md](README.md)。
+</details>

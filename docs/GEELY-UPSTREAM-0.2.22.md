@@ -1,5 +1,7 @@
 # DiPlay Geely 0.2.22 源码集成
 
+> 本文保留 2026-12-07 首次合入上游版本时的验证结果。后续已合入 ECARX 重试、多屏修复与 KX11-A3 诊断。2026-12-12 的[源码验证](GEELY-ROADMAP.md#本轮代码与测试)和[实车进度](GEELY-ROADMAP.md#kx11-a3-实车记录)单独记录。
+
 ## 版本与来源
 
 - 吉利基线为 `chore/geely-governance-collector` 的 `e84862fecc28b594f2d3f7a3a06c420cb727a1be`（`0.2.21-geely.1` / `40001`）。
