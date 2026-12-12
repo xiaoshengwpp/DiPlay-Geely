@@ -11,6 +11,23 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], manifest = Config.NONE)
 class GeelyWindowTouchRegressionTest {
+    @Test fun kx11A3ScreenAndBrowserViewportPreserveTouchesInTheFittedImage() {
+        // Only the browser reported 1440x399. The native host must use its real View size.
+        val content = CarPlayVideoLayout.fit(1920, 720, 1440, 399)
+        assertEquals(188f, content.left, 0.001f)
+        assertEquals(1064f, content.width, 0.001f)
+        assertFalse(content.contains(187f, 200f))
+        for ((pixel, normalized) in listOf(188f to 0.0, 720f to 0.5, 1252f to 1.0)) {
+            val event = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, pixel, 199.5f, 0)
+            try {
+                val contact = CarPlayTouchMapper.contacts(event, content).single()
+                assertEquals(normalized, contact.x, 0.00001)
+                assertEquals(0.5, contact.y, 0.00001)
+            } finally { event.recycle() }
+        }
+        assertEquals(CarPlayVideoLayout(0f, 0f, 1920f, 720f), CarPlayVideoLayout.fit(1920, 720, 1920, 720))
+    }
+
     @Test fun resizeRotateAndSystemBarChangesKeepTouchCoordinatesInTheVideoContent() {
         for ((width, height) in listOf(1920 to 1080, 1920 to 960, 700 to 960, 960 to 1920, 1920 to 960)) {
             val layout = CarPlayVideoLayout.fit(1920, 960, width, height)

@@ -30,6 +30,9 @@ class GeelyLatestHostSettingsIntegrationTest {
         val report = ReflectionHelpers.callInstanceMethod<String>(activity, "diagnosticReportText",
             ReflectionHelpers.ClassParameter.from(Context::class.java, activity.applicationContext))
         assertTrue(report.contains("Geely capability diagnostics (read-only; no hardware support claim)"))
+        assertTrue(report.contains("KX11-A3 engineering build 2026.12.3 exactMatch="))
+        assertTrue(report.contains("InputService metadata accessible="))
+        assertTrue(report.contains("plannedAudioSource="))
         assertTrue(report.contains("manual input opt-in="))
         assertTrue(report.contains("Siri microphone preference="))
         assertTrue(report.contains("source=Android_DisplayManager readOnly=true screenRoles=unconfirmed"))

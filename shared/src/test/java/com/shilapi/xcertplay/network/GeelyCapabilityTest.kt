@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GeelyCapabilityTest {
+    @Test fun kx11A3EngineeringEvidenceDoesNotEnableTheFx11Backends() {
+        val build = "rb-geely-idc20_oneos_kx11-a3-sop_bosch_dev_2026.12.3"
+        assertTrue(GeelyCapability.matchesObservedKx11A3Build(build, null))
+        assertTrue(GeelyCapability.matchesObservedKx11A3Build(null, build))
+        for (other in listOf(null, "kx11_a2a3_2.5_sop", "DHU6A5G", build + "0", build.replace("a3", "a2"))) {
+            assertFalse(GeelyCapability.matchesObservedKx11A3Build(other, null))
+        }
+        assertFalse(GeelyCapability.knownHardware("geely_kx11", "KX11_A3", "DesaySV", 30))
+        assertFalse(com.shilapi.xcertplay.display.GeelyClusterCapability.supported("msmnile_gvmq", "geely_kx11", "KX11_A3"))
+    }
+
     @Test fun automaticDetectionRequiresEveryKnownHardwareIdentifierAndAndroid11() {
         assertTrue(GeelyCapability.knownHardware("geely_fx11", "CS11_A4", "DesaySV", 30))
         assertTrue(GeelyCapability.knownHardware("GEELY_FX11", "cs11_a4", "desaysv", 30))

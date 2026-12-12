@@ -5,6 +5,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GeelyWindowGeometryTest {
+    @Test fun kx11WindowReferenceDoesNotLeakBetweenTheDefaultAndOtherDisplays() {
+        // Replay the observed screen and browser viewport as sample sizes, not Android display IDs.
+        var saved = 0 to 0
+        val history = GeelyWindowHistory({ saved }, { width, height -> saved = width to height })
+        history.record(0, 1920, 720)
+        history.record(0, 1440, 399)
+        assertEquals(1920 to 720, history.maximumFor(0))
+        history.record(4, 1440, 399)
+        assertEquals(1440 to 399, history.maximumFor(4))
+        history.record(4, 1280, 960)
+        assertEquals(1920 to 720, saved)
+        history.record(7, 800, 480)
+        assertEquals(800 to 480, history.maximumFor(7))
+        assertEquals(saved, history.maximumFor(0))
+        assertEquals(0 to 0, history.maximumFor(4))
+    }
+
     @Test fun insetsAreSubtractedFromTheActualWindowRatherThanSummedDisplays() {
         val full = GeelyWindowGeometry(1920, 1080, 0, 48, 0, 72)
         val split = full.copy(width = 720)

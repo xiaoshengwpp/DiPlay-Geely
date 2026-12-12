@@ -1,6 +1,7 @@
 package com.shilapi.xcertplay
 
 import android.content.Context
+import android.view.Display
 import com.shilapi.xcertplay.airplay.AirPlayInfoPlist
 import com.shilapi.xcertplay.airplay.AirPlayViewArea
 import kotlin.math.abs
@@ -204,12 +205,19 @@ object SplitScreenSettings {
      * screen. Before that: [expected] when known, else half the width side by side, or half the height on
      * a portrait screen.
      */
-    fun window(context: Context, portrait: Boolean, expected: Pair<Float, Float>? = null): Pair<Float, Float> {
+    fun window(
+        context: Context,
+        portrait: Boolean,
+        expected: Pair<Float, Float>? = null,
+        displayId: Int = Display.DEFAULT_DISPLAY,
+    ): Pair<Float, Float> {
+        val fallback = expected ?: if (portrait) 1f to 0.5f else 0.5f to 1f
+        if (displayId != Display.DEFAULT_DISPLAY) return fallback
         val key = if (portrait) "portrait" else "landscape"
         val width = prefs(context).getFloat("${key}_screen_width", 0f)
         val height = prefs(context).getFloat("${key}_screen_height", 0f)
         return if (width in 0.1f..1f && height in 0.1f..1f) width to height
-        else expected ?: if (portrait) 1f to 0.5f else 0.5f to 1f
+        else fallback
     }
 
     /**

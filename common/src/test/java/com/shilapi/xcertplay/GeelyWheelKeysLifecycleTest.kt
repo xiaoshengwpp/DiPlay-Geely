@@ -83,6 +83,16 @@ class GeelyWheelKeysLifecycleTest {
         }
     }
 
+    @Test fun diagnosticsCanCheckTheExactServiceWithoutStartingABinding() {
+        GeelyInputSettings.setManualEnabled(context, false)
+        assertTrue(GeelyWheelKeys.serviceUsable(context))
+        context.service = null
+        assertFalse(GeelyWheelKeys.serviceUsable(context))
+        idle()
+        assertTrue(context.connections.isEmpty())
+        assertFalse(GeelyInputSettings.manualEnabled(context))
+    }
+
     @Test fun absentDisabledPrivateOrPermissionDeniedServicesNeverBindEvenWithConsent() {
         val original = context.service
         val variants = listOf<(ServiceInfo) -> Unit>(

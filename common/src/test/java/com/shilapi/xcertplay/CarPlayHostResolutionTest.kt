@@ -47,6 +47,15 @@ class CarPlayHostResolutionTest {
         assertEquals(100, AirPlayPersistence.loadDisplayScalePercent(activity))
     }
 
+    @Test fun aSecondaryPanelDoesNotReuseTheMainWindowsSplitFraction() {
+        val primary = 0.75f to 0.55f
+        val localEstimate = 0.5f to 0.9f
+        SplitScreenSettings.saveWindow(activity, false, primary.first, primary.second)
+        assertEquals(primary, SplitScreenSettings.window(activity, false, localEstimate, 0))
+        assertEquals(localEstimate, SplitScreenSettings.window(activity, false, localEstimate, 4))
+        assertEquals(0.5f to 1f, SplitScreenSettings.window(activity, false, displayId = 4))
+    }
+
     @Test fun supportedEnlargedResolutionKeepsItsPrecisePercentAndPhysicalSize() {
         decoder(maxWidth = 3840, maxHeight = 2160)
         val native = config(100).main

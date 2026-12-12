@@ -45,6 +45,7 @@ import android.text.InputType
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.util.Log
+import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.PixelCopy
@@ -558,8 +559,10 @@ open class CarPlayHostActivity : ComponentActivity() {
     private var fps = AirPlayDisplaySettings.DEFAULT_FPS
     private var widthPhysicalMm = AirPlayDisplaySettings.DEFAULT_WIDTH_PHYSICAL_MM
     private var physicalSizeBasis = AirPlayDisplaySettings.DEFAULT_PHYSICAL_SIZE_BASIS
-    private var maximumDetectedWidthPixels = 0
-    private var maximumDetectedHeightPixels = 0
+    private val windowHistory = GeelyWindowHistory(
+        loadDefault = { AirPlayPersistence.loadMaximumDetectedDisplay(this) },
+        saveDefault = { width, height -> AirPlayPersistence.saveMaximumDetectedDisplay(this, width, height) },
+    )
     private var rightHandDrive = false
     private var carPlayDock = CarPlayDock.AUTOMATIC
     /** The view areas the next session declares (see createAirPlayConfig). */
@@ -1016,10 +1019,6 @@ open class CarPlayHostActivity : ComponentActivity() {
         fps = AirPlayPersistence.loadFps(this)
         widthPhysicalMm = AirPlayPersistence.loadWidthPhysicalMm(this)
         physicalSizeBasis = AirPlayPersistence.loadPhysicalSizeBasis(this)
-        AirPlayPersistence.loadMaximumDetectedDisplay(this).let { (width, height) ->
-            maximumDetectedWidthPixels = width
-            maximumDetectedHeightPixels = height
-        }
         rightHandDrive = AirPlayPersistence.loadRightHandDrive(this)
         hideTopBar = AirPlayPersistence.loadHideTopBar(this)
         hideBottomBar = AirPlayPersistence.loadHideBottomBar(this)
@@ -4992,6 +4991,7 @@ open class CarPlayHostActivity : ComponentActivity() {
                 .append(normalizedModel()).append('\n')
             append(getString(R.string.preview_oem_label)).append(oemLabel.ifBlank { getString(R.string.preview_empty) }).append('\n')
             append(getString(R.string.preview_frame_rate)).append(fps).append(" fps\n")
+            val (maximumDetectedWidthPixels, maximumDetectedHeightPixels) = windowHistory.maximumFor(hostDisplay().displayId)
             append(getString(R.string.preview_detected_maximum))
                 .append(maximumDetectedWidthPixels).append(" x ")
                 .append(maximumDetectedHeightPixels).append(" px\n")
@@ -5160,7 +5160,8 @@ open class CarPlayHostActivity : ComponentActivity() {
         val dock = CarPlayDock.load(this).also { sessionDock = it }
         // The whole screen and CarPlay's full window in each orientation: the system bars take their
         // place in both, so a remembered split window is sized against the window of its orientation.
-        val screen = android.util.DisplayMetrics().also { windowManager.defaultDisplay.getRealMetrics(it) }
+        val host = hostDisplay()
+        val screen = android.util.DisplayMetrics().also { host.getRealMetrics(it) }
         val screenLong = maxOf(screen.widthPixels, screen.heightPixels)
         val screenShort = minOf(screen.widthPixels, screen.heightPixels)
         val (landscapeWindow, portraitWindow) = CarPlayRotation.turnedWindows(size.width, size.height,
@@ -5175,7 +5176,7 @@ open class CarPlayHostActivity : ComponentActivity() {
                 val window = if (portrait) portraitWindow else landscapeWindow
                 val expected = SplitScreenSettings.expectedWindow(portrait, screenLong, screenShort,
                     statusBar, navigationBar, divider)
-                SplitScreenSettings.ofWindow(SplitScreenSettings.window(this, portrait, expected),
+                SplitScreenSettings.ofWindow(SplitScreenSettings.window(this, portrait, expected, host.displayId),
                     if (portrait) screenShort else screenLong, if (portrait) screenLong else screenShort,
                     window.first, window.second)
             } else null
@@ -5329,8 +5330,9 @@ open class CarPlayHostActivity : ComponentActivity() {
         return activeDisplaySize
     }
 
-    private fun resolvePhysicalSize(size: DisplaySize): AirPlayPhysicalSizeMm =
-        AirPlayDisplaySettings.resolvePhysicalSizeMm(
+    private fun resolvePhysicalSize(size: DisplaySize): AirPlayPhysicalSizeMm {
+        val (maximumDetectedWidthPixels, maximumDetectedHeightPixels) = windowHistory.maximumFor(hostDisplay().displayId)
+        return AirPlayDisplaySettings.resolvePhysicalSizeMm(
             currentWidthPixels = size.width,
             currentHeightPixels = size.height,
             maximumWidthPixels = maxOf(maximumDetectedWidthPixels, size.width),
@@ -5338,6 +5340,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             referenceMillimeters = widthPhysicalMm,
             basis = physicalSizeBasis,
         )
+    }
 
     private fun safeAreaSummary(): String {
         if (mainDisplayDisableSafeArea) {
@@ -5776,6 +5779,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         mfiTarget = AirPlayPersistence.loadMfiTarget(this)
         runCatching { DiPlayBootstrap.ensure(this, mfiTarget) }
         val config = createRuntimeConfig()
+        val (maximumDetectedWidthPixels, maximumDetectedHeightPixels) = windowHistory.maximumFor(hostDisplay().displayId)
         val effectiveSize = if (isMultiWindowActive() && !AirPlayPersistence.loadAdaptPipResolution(this) &&
             maximumDetectedWidthPixels >= size.width && maximumDetectedHeightPixels >= size.height &&
             (maximumDetectedWidthPixels > size.width || maximumDetectedHeightPixels > size.height)) {
@@ -5972,10 +5976,11 @@ open class CarPlayHostActivity : ComponentActivity() {
         ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(WindowInsetsCompat.Type.statusBars())
 
     private fun applyDisplaySize(size: DisplaySize) {
+        if (shuttingDown.get()) return
+        windowHistory.record(hostDisplay().displayId, size.width, size.height)
         val display = sessionDisplay
         if (display != null && applyViewArea(size, display)) return
         val layoutChanged = displayLayoutChanged(size)
-        if (shuttingDown.get()) return
         if (size == activeDisplaySize && !layoutChanged) {
             // Teardown may have removed the session that made this same-size rotation pending.
             maybeStartCarPlay()
@@ -5983,7 +5988,6 @@ open class CarPlayHostActivity : ComponentActivity() {
         }
         val previous = activeDisplaySize
         activeDisplaySize = size
-        recordDetectedMaximum(size)
         updateResolutionMenu()
         if (previous == null) {
             appendLog("Display detected: ${size.width}x${size.height}")
@@ -6046,9 +6050,10 @@ open class CarPlayHostActivity : ComponentActivity() {
         }
         val turned = previous != null && !split && (previous.height > previous.width) != portrait
         if (turned && !areas.turnsWithScreen) return false
-        if (split) {
-            // Against the whole screen, which the system bars (shown in BYD's split screen) do not change.
-            val screen = android.util.DisplayMetrics().also { windowManager.defaultDisplay.getRealMetrics(it) }
+        val host = hostDisplay()
+        if (split && host.displayId == Display.DEFAULT_DISPLAY) {
+            // Stored split fractions are for the default display only.
+            val screen = android.util.DisplayMetrics().also { host.getRealMetrics(it) }
             val screenLong = maxOf(screen.widthPixels, screen.heightPixels).toFloat()
             val screenShort = minOf(screen.widthPixels, screen.heightPixels).toFloat()
             if (screenLong > 0 && screenShort > 0) {
@@ -6076,12 +6081,14 @@ open class CarPlayHostActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     private fun screenPortrait(): Boolean {
         val metrics = android.util.DisplayMetrics()
-        windowManager.defaultDisplay.getRealMetrics(metrics)
+        hostDisplay().getRealMetrics(metrics)
         return metrics.heightPixels > metrics.widthPixels
     }
 
     @Suppress("DEPRECATION")
-    private fun displayRotation(): Int = videoView?.display?.rotation ?: windowManager.defaultDisplay.rotation
+    private fun hostDisplay(): Display = videoView?.display ?: windowManager.defaultDisplay
+
+    private fun displayRotation(): Int = hostDisplay().rotation
 
     private fun displayLayoutChanged(newSize: DisplaySize? = activeDisplaySize): Boolean {
         val display = sessionDisplay ?: return false
@@ -6145,15 +6152,6 @@ open class CarPlayHostActivity : ComponentActivity() {
         }
         if (sidePanelShown) placeSidePanel(viewWidth, viewHeight)
         placeSidePanelTab(viewWidth, viewHeight)
-    }
-
-    private fun recordDetectedMaximum(size: DisplaySize) {
-        val width = maxOf(maximumDetectedWidthPixels, size.width)
-        val height = maxOf(maximumDetectedHeightPixels, size.height)
-        if (width == maximumDetectedWidthPixels && height == maximumDetectedHeightPixels) return
-        maximumDetectedWidthPixels = width
-        maximumDetectedHeightPixels = height
-        AirPlayPersistence.saveMaximumDetectedDisplay(this, width, height)
     }
 
     private fun maybeStartCarPlay() {

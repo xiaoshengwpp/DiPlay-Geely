@@ -82,9 +82,11 @@ internal object GeelyWheelKeys {
             connection.session.connection === connection
     }
 
+    private fun inputIntent() = Intent().setComponent(ComponentName(INPUT_PACKAGE, INPUT_CLASS))
+
     private fun bind(session: Session) {
         if (!current(session)) return
-        val intent = Intent().setComponent(ComponentName(INPUT_PACKAGE, INPUT_CLASS))
+        val intent = inputIntent()
         if (!serviceUsable(session.context, intent)) {
             Log.i(TAG, "Geely input service unavailable or inaccessible")
             return
@@ -106,7 +108,7 @@ internal object GeelyWheelKeys {
     }
 
     /** Resolve only this explicit component; do not launch arbitrary services with a matching action. */
-    internal fun serviceUsable(context: Context, intent: Intent): Boolean = runCatching {
+    internal fun serviceUsable(context: Context, intent: Intent = inputIntent()): Boolean = runCatching {
         val info = context.packageManager.resolveService(intent, 0)?.serviceInfo
         val permission = info?.permission
         GeelyCapability.inputServiceUsable(

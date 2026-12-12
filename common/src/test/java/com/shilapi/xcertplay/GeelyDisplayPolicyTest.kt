@@ -26,6 +26,19 @@ class GeelyDisplayPolicyTest {
         assertNull(policy.resolve(listOf(target)))
     }
 
+    @Test fun aHostMoveOntoTheChosenScreenRevokesTheCueEvenWhenBothPanelsAre1920x720() {
+        val target = display().copy(width = 1920, height = 720)
+        val other = target.copy(displayId = 7)
+        val policy = GeelyHudSelectionPolicy()
+        assertTrue(policy.select(listOf(target, other), target.displayId))
+        val moved = target.copy(isHostDisplay = true)
+        assertEquals("current_activity_display", moved.unavailableReason)
+        assertNull(policy.resolve(listOf(moved, other)))
+        assertNull(policy.selectedDisplayId())
+        assertFalse(policy.select(listOf(moved, other), moved.displayId))
+        assertNull(policy.resolve(listOf(target, other)))
+    }
+
     @Test fun defaultPrivateUnexposedInvalidOffUnknownAndBadMetricsCannotBeChosen() {
         val target = display()
         val rejected = listOf(

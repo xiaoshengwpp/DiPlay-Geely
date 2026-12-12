@@ -1,5 +1,7 @@
 package com.shilapi.xcertplay
 
+import android.view.Display
+
 /** Android observations only. A display ID or name never establishes a vehicle-screen role. */
 internal data class GeelyDisplayInfo(
     val displayId: Int,
@@ -13,10 +15,12 @@ internal data class GeelyDisplayInfo(
     val isDefault: Boolean,
     val valid: Boolean,
     val publicPresentation: Boolean,
+    val isHostDisplay: Boolean = false,
 ) {
     val role: String get() = "unconfirmed"
     val unavailableReason: String? get() = when {
         isDefault -> "default_display_not_a_secondary_target"
+        isHostDisplay -> "current_activity_display"
         !valid -> "display_removed_or_invalid"
         !publicPresentation -> "public_presentation_surface_not_exposed"
         state != "ON" -> "display_not_confirmed_on"
@@ -30,6 +34,34 @@ internal data class GeelyDisplayInventory(
     val displays: List<GeelyDisplayInfo>,
     val issues: List<String> = emptyList(),
 )
+
+/**
+ * The old preference belongs to Android's default display. A second screen must neither inherit
+ * nor overwrite that window reference. Keep its observations only for the current visit because
+ * Android can reuse a secondary display ID after the display is removed.
+ */
+internal class GeelyWindowHistory(
+    private val loadDefault: () -> Pair<Int, Int>,
+    private val saveDefault: (Int, Int) -> Unit,
+) {
+    private var currentDisplayId: Int? = null
+    private var maximum = 0 to 0
+
+    fun maximumFor(displayId: Int): Pair<Int, Int> {
+        if (displayId != currentDisplayId) {
+            currentDisplayId = displayId
+            maximum = if (displayId == Display.DEFAULT_DISPLAY) loadDefault() else 0 to 0
+        }
+        return maximum
+    }
+
+    fun record(displayId: Int, width: Int, height: Int) {
+        val (previousWidth, previousHeight) = maximumFor(displayId)
+        if (width <= previousWidth && height <= previousHeight) return
+        maximum = maxOf(previousWidth, width) to maxOf(previousHeight, height)
+        if (displayId == Display.DEFAULT_DISPLAY) saveDefault(maximum.first, maximum.second)
+    }
+}
 
 /** Session-only explicit selection. Never falls back by name, index, size, or a presumed HUD ID. */
 internal class GeelyHudSelectionPolicy {

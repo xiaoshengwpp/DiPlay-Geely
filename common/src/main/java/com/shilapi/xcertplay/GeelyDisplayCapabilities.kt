@@ -18,6 +18,10 @@ internal object GeelyDisplayCapabilities {
             return GeelyDisplayInventory(emptyList(), listOf("display_enumeration_failed:${it.javaClass.simpleName}"))
         }
         val issues = mutableListOf<String>()
+        // Settings can be on a different display from the active CarPlay task.
+        val host = CarPlayScreen.current() ?: context as? Activity
+        @Suppress("DEPRECATION")
+        val hostDisplayId = host?.windowManager?.defaultDisplay?.displayId
         val presentationIds = runCatching {
             manager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).map { it.displayId }.toSet()
         }.getOrElse {
@@ -44,6 +48,7 @@ internal object GeelyDisplayCapabilities {
                     },
                     flags = display.flags,
                     isDefault = display.displayId == Display.DEFAULT_DISPLAY,
+                    isHostDisplay = display.displayId == hostDisplayId,
                     valid = display.isValid,
                     publicPresentation = display.displayId in presentationIds &&
                         display.flags and Display.FLAG_PRESENTATION != 0 &&
@@ -66,7 +71,8 @@ internal object GeelyDisplayCapabilities {
                 val safeName = display.name.replace(Regex("[\\r\\n\\t]"), " ").take(80)
                 val line = "id=${display.displayId} name=$safeName size=${display.width}x${display.height} " +
                     "densityDpi=${display.densityDpi} rotation=${display.rotation} state=${display.state} " +
-                    "flags=${display.flags} role=${display.role} manualPresentation=${display.eligibleForManualHud} " +
+                    "flags=${display.flags} role=${display.role} host=${display.isHostDisplay} " +
+                    "manualPresentation=${display.eligibleForManualHud} " +
                     "reason=${display.unavailableReason ?: "explicit_selection_required"}"
                 appendLine(DiagnosticRedactor.redact(line) ?: "display_metadata_redacted")
             }
@@ -106,7 +112,7 @@ internal class GeelyWindowDiagnostics(private val activity: Activity) {
         )
         val geometry = GeelyWindowGeometry(decor.width, decor.height,
             insets?.left ?: 0, insets?.top ?: 0, insets?.right ?: 0, insets?.bottom ?: 0)
-        last = "hostWindow=${geometry.width}x${geometry.height} " +
+        last = "hostWindow=${geometry.width}x${geometry.height} hostDisplayId=${decor.display?.displayId} " +
             "insets=${geometry.insetLeft},${geometry.insetTop},${geometry.insetRight},${geometry.insetBottom} " +
             "insetsKnown=${insets != null} safeArea=${geometry.contentWidth}x${geometry.contentHeight} " +
             "densityDpi=${activity.resources.displayMetrics.densityDpi} " +
