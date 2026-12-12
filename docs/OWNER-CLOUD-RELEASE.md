@@ -9,6 +9,8 @@
 | 吉利版 | `0.2.22-geely.1`，版本码 `41001` |
 | 上游版本 | [DiPlay v0.2.22](https://github.com/shihabal3amri/DiPlay/tree/27c342ab7f73c41286153629bd977b3d5c426504) |
 | 应用 | `:mobile`，包名 `io.github.xiaoshengwpp.diplay.geely` |
+| 最低系统版本 | Android 7.1（API 25） |
+| 桌面启动入口 | `com.shilapi.xcertplay.DiPlayActivity` |
 | 支持的架构 | `arm64-v8a`、`armeabi-v7a`、`x86_64` |
 
 [构建配置](../scripts/owner_release.py)分别锁定吉利版源码、上游源码和实验性配件身份的来源。配件身份来源仍为上游 0.2.18，升级应用版本不会自动更换它。
@@ -25,7 +27,9 @@
 
 仅仓库所有者能在 [GitHub Actions](https://github.com/xiaoshengwpp/DiPlay-Geely/actions/workflows/owner-release.yml) 的 `main` 分支启动或重跑构建。运行前需分别确认使用实验性配件身份及将含该身份的安装包存入仓库构建产物。推送代码、合并分支和创建标签均不会自动触发构建。
 
-流程会核对来源文件的大小和摘要，检查安装包中的应用标识、版本、签名和架构。校验失败时停止构建，请复核来源与配置，保留原有校验。签名库和临时身份文件应始终留在源码目录之外，禁止上传这些文件、完整工作目录或构建日志。
+流程会核对来源文件的大小和摘要，并从安装包读取应用标识、版本、最低系统版本、桌面启动入口和架构。Android 签名证书须与[吉利版 0.2.18](https://github.com/xiaoshengwpp/DiPlay-Geely/releases/tag/v0.2.18-geely.1) 一致。任一项不符时，流程会在上传前停止。请复核构建配置和原有签名库，保留校验。
+
+签名库和临时身份文件应始终留在源码目录之外，禁止上传这些文件、完整工作目录或构建日志。
 
 ## 发布前核对
 

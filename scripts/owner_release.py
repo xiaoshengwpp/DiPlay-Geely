@@ -23,8 +23,12 @@ LOCK = {
     "application_id": "io.github.xiaoshengwpp.diplay.geely",
     "version_name": "0.2.22-geely.1",
     "version_code": "41001",
+    "min_sdk": 25,
+    "launcher_activity": "com.shilapi.xcertplay.DiPlayActivity",
     "abis": ["arm64-v8a", "armeabi-v7a", "x86_64"],
 }
+# Public Android signer of xiaoshengwpp/DiPlay-Geely v0.2.18-geely.1, verified with apksigner.
+RELEASE_CERTIFICATE_SHA256 = "763830109edafe4f0222cca92867f31ae43945b385fdfccf87f0839c010777af"
 ASSETS = ("assets/offline-mfi/identity.pk8", "assets/offline-mfi/certificate.p7b")
 
 
@@ -113,9 +117,15 @@ def validate_directory(directory, source):
 def parse_public_metadata(badging, signatures):
     package = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging, re.M)
     require(package and package.groups() == (LOCK["application_id"], LOCK["version_code"], LOCK["version_name"]), "APK package/version mismatch")
+    lines = badging.splitlines()
+    require(f"sdkVersion:'{LOCK['min_sdk']}'" in lines, "APK minimum Android version mismatch")
+    launcher = f"launchable-activity: name='{LOCK['launcher_activity']}'"
+    require(any(line.startswith(launcher) for line in lines), "APK launcher activity mismatch")
     fingerprints = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$", signatures, re.M)
     require(len(fingerprints) == 1, "Expected one verified APK signing certificate")
-    return fingerprints[0].lower()
+    fingerprint = fingerprints[0].lower()
+    require(fingerprint == RELEASE_CERTIFICATE_SHA256, "APK signing certificate does not match the Geely release")
+    return fingerprint
 
 
 def check_source(source):

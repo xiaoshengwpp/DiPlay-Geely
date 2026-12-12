@@ -13,7 +13,12 @@ from geely_version import VERSION_FILE, read_version
 
 
 class OwnerReleaseTests(unittest.TestCase):
-    BADGING = "package: name='io.github.xiaoshengwpp.diplay.geely' versionCode='41001' versionName='0.2.22-geely.1'"
+    BADGING = (
+        "package: name='io.github.xiaoshengwpp.diplay.geely' versionCode='41001' versionName='0.2.22-geely.1'\n"
+        "sdkVersion:'25'\ntargetSdkVersion:'37'\n"
+        "launchable-activity: name='com.shilapi.xcertplay.DiPlayActivity'  label='' icon=''\n"
+    )
+    SIGNER = "Signer #1 certificate SHA-256 digest: " + r.RELEASE_CERTIFICATE_SHA256
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -129,20 +134,18 @@ class OwnerReleaseTests(unittest.TestCase):
 
     def test_public_metadata(self):
         badging = self.BADGING
-        signatures = "Signer #1 certificate SHA-256 digest: " + "a" * 64
-        self.assertEqual(r.parse_public_metadata(badging, signatures), "a" * 64)
+        signatures = "Signer #1 certificate SHA-256 digest: " + r.RELEASE_CERTIFICATE_SHA256.upper()
+        self.assertEqual(r.parse_public_metadata(badging, signatures), r.RELEASE_CERTIFICATE_SHA256)
         for bad, sig in ((badging.replace("41001", "38001"), signatures), (badging, ""), (badging, signatures + "\n" + signatures)):
             with self.assertRaises(ValueError): r.parse_public_metadata(bad, sig)
 
-    def verify_fixture(self, extra=(), commit=None, dirty="", badging=None, mismatch=False):
+    def verify_fixture(self, extra=(), commit=None, dirty="", badging=BADGING, mismatch=False, signatures=SIGNER):
         self.fixture([(f"lib/{abi}/libINERT.so", "INERT NOT A LIBRARY") for abi in r.LOCK["abis"]] + list(extra))
         runtime = self.root / "runtime"
-        (runtime / "offline-mfi").mkdir(parents=True)
+        (runtime / "offline-mfi").mkdir(parents=True, exist_ok=True)
         for name in r.ASSETS:
             (runtime / name.removeprefix("assets/")).write_text("MISMATCH INERT TEXT" if mismatch else "INERT SYNTHETIC TEXT, NOT A KEY OR CERTIFICATE")
-        calls = [commit or r.LOCK["source_commit"], dirty,
-                 badging or self.BADGING,
-                 "Signer #1 certificate SHA-256 digest: " + "a" * 64]
+        calls = [commit or r.LOCK["source_commit"], dirty, badging, signatures]
         with patch.object(r.subprocess, "check_output", side_effect=calls):
             r.verify(self.apk, self.source, runtime, "mock-aapt", "mock-apksigner", self.root / "delivery")
 
@@ -152,12 +155,32 @@ class OwnerReleaseTests(unittest.TestCase):
         output = self.root / "delivery"
         self.assertEqual({p.name for p in output.iterdir()}, {f"DiPlay-{read_version()['versionName']}.apk", "SHA256SUMS.txt", "build-manifest.json"})
         manifest = json.loads((output / "build-manifest.json").read_text())
-        self.assertEqual(manifest["signing_certificate_sha256"], "a" * 64)
+        self.assertEqual(manifest["signing_certificate_sha256"], r.RELEASE_CERTIFICATE_SHA256)
+        self.assertEqual(manifest["min_sdk"], 25)
+        self.assertEqual(manifest["launcher_activity"], "com.shilapi.xcertplay.DiPlayActivity")
         self.assertFalse(manifest["vehicle_tested"])
         self.assertEqual(manifest["upstream_source_commit"], "27c342ab7f73c41286153629bd977b3d5c426504")
         self.assertEqual(manifest["official_apk_source_commit"], "e8d23603ccf5aa9c32ad5c999656c5fb492c83e6")
         self.assertEqual(manifest["official_apk_url"], "https://github.com/shihabal3amri/DiPlay/releases/download/v0.2.18/DiPlay-0.2.18.apk")
         self.assertNotIn("INERT", (output / "build-manifest.json").read_text())
+
+    def test_other_valid_signer_cannot_be_delivered_as_an_update(self):
+        with self.assertRaisesRegex(ValueError, "signing certificate does not match"):
+            self.verify_fixture(signatures="Signer #1 certificate SHA-256 digest: " + "a" * 64)
+        self.assertFalse((self.root / "delivery").exists())
+
+    def test_changed_or_missing_min_sdk_stops_delivery(self):
+        for replacement in ("sdkVersion:'35'", ""):
+            with self.subTest(replacement=replacement), self.assertRaisesRegex(ValueError, "minimum Android version"):
+                self.verify_fixture(badging=self.BADGING.replace("sdkVersion:'25'", replacement))
+            self.assertFalse((self.root / "delivery").exists())
+
+    def test_missing_or_different_launcher_stops_delivery(self):
+        for badging in (self.BADGING.split("launchable-activity:")[0],
+                        self.BADGING.replace("DiPlayActivity", "DiPlayActivityOther")):
+            with self.subTest(badging=badging), self.assertRaisesRegex(ValueError, "launcher activity"):
+                self.verify_fixture(badging=badging)
+            self.assertFalse((self.root / "delivery").exists())
 
     def test_verification_rejects_mismatched_runtime_asset(self):
         with self.assertRaises(ValueError): self.verify_fixture(mismatch=True)
