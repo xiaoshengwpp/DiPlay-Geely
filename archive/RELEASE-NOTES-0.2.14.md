@@ -30,7 +30,7 @@ This release includes the 20 reviewed contributions below, with integration fixe
 - New **Call echo cancellation** and **Clearer call voices** controls are experimental, **off by default**, and apply at the next connection. Software echo cancellation requires matching mono call audio; unsupported or failed processing retains/restores the platform path. Results need testing on each head unit. [#370](https://github.com/shihabal3amri/DiPlay/pull/370)
 - The existing experimental cluster-map path recognizes the specifically observed 1280×480 DiLink 3 projection surface. Actual map output on that surface still needs a vehicle retest; this does not add general support for all DiLink 3 displays or HUDs. [#388](https://github.com/shihabal3amri/DiPlay/pull/388)
 
-The [source-build guide](BUILD.md) now identifies the main `mobile` app and explains its build and runtime-authentication requirements. [#374](https://github.com/shihabal3amri/DiPlay/pull/374)
+The [source-build guide](../docs/BUILD.md) now identifies the main `mobile` app and explains its build and runtime-authentication requirements. [#374](https://github.com/shihabal3amri/DiPlay/pull/374)
 
 ## Updating and reporting problems
 
@@ -43,7 +43,7 @@ If a problem remains, reproduce it on **0.2.14**, including the first connection
 3. Select **View report** or **Share** in that confirmation. If no sharing app is installed, the report view lets you select and copy its text. Nothing is uploaded automatically.
 4. Attach the readable `.txt` to the matching [existing issue](https://github.com/shihabal3amri/DiPlay/issues), or [create an issue](https://github.com/shihabal3amri/DiPlay/issues/new/choose). Include car/head-unit model, exact firmware/DiLink/Android, iPhone/iOS, connection mode, relevant settings, reproduction steps and failure time. Review the report for personal information before posting; do not include hotspot passwords or private authentication files.
 
-Automated checks and contributor results do not establish acceptance on every vehicle. See [validation](VALIDATION.md), [connection reliability](CONNECTION_RELIABILITY.md) and the [smooth-video guide](SMOOTH_WIRELESS.md) for the evidence and remaining hardware-test limits.
+Automated checks and contributor results do not establish acceptance on every vehicle. See [validation](VALIDATION.md), [connection reliability](../docs/CONNECTION_RELIABILITY.md) and the [smooth-video guide](../docs/SMOOTH_WIRELESS.md) for the evidence and remaining hardware-test limits.
 
 ## Contributors
 

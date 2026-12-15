@@ -46,16 +46,16 @@ In DiPlay settings, under the dashboard map, turn on **Dashboard map on the cent
 - **Draw over other apps**: the settings screen offers it, or over ADB:
 
   ```bash
-  adb shell appops set com.shihab.diplay SYSTEM_ALERT_WINDOW allow
+  adb shell appops set io.github.xiaoshengwpp.diplay.geely SYSTEM_ALERT_WINDOW allow
   ```
 
 - **Usage Access**, so the card shows only on home screens. Without it, the card shows over every app:
 
   ```bash
-  adb shell appops set com.shihab.diplay GET_USAGE_STATS allow
+  adb shell appops set io.github.xiaoshengwpp.diplay.geely GET_USAGE_STATS allow
   ```
 
-(Test builds use the package `com.shihab.diplay.hudtest`.)
+(Test builds use the package `io.github.xiaoshengwpp.diplay.geely.debug`.)
 
 The card is a separate decoder for the same stream, so the dashboard keeps its map. While the card shows the map, "Dashboard map only in Small and Full navi" does not pause the stream. If a launcher embeds the map (section 3), the card stays hidden.
 
@@ -160,7 +160,7 @@ Turn it on under **Advanced → Home-screen bubble (experimental)** and allow **
 apps**. The settings card says whether that permission is granted, and it can be given over ADB:
 
 ```bash
-adb shell appops set com.shihab.diplay SYSTEM_ALERT_WINDOW allow
+adb shell appops set io.github.xiaoshengwpp.diplay.geely SYSTEM_ALERT_WINDOW allow
 ```
 
 Behaviour:

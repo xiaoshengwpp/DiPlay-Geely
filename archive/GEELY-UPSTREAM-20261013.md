@@ -5,7 +5,7 @@
 - Geely base: `xiaoshengwpp/DiPlay-Geely@2290496948aa67a0da8fe6d1505f3c124a314b2e`.
 - Previous upstream base: `e8d23603ccf5aa9c32ad5c999656c5fb492c83e6` (0.2.18).
 - Integrated upstream source: `shihabal3amri/DiPlay@c30d3f0df18dd132739d864a9e054c73b3d57d8c`, including 0.2.19 and post-release changes through PR #734.
-- Geely source version: `0.2.19-geely.1`, versionCode `38001`. This is a source integration candidate, not a published or vehicle-validated release.
+- This review covers source integration only.
 
 ## Included application work
 

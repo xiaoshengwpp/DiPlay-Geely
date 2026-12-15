@@ -6,7 +6,7 @@
 - Exact official tag commit: `bac419695ca26b7e67d204a279333ca52132c2cb` (`v0.2.16`, upstream version code 35).
 - The complete official source snapshot contains 1,186 Git blobs. All 1,101 text/source files were materialized from exact-commit reads or matching existing source, and verified against their Git blob hashes. The remaining 85 files/resources were already present in the previously validated source and verified byte-for-byte against the same official tree; no official APK, signing key, authentication asset or other new binary was downloaded.
 - This is a full 0.2.16 source baseline with explicit Geely product adaptations. It is not the earlier selective 0.2.14 patch set with a new version label.
-- Product version: `0.2.16-geely.1`, code `35001`; package `io.github.xiaoshengwpp.diplay.geely` (source-debug suffix `.hudtest`). Native ABI set remains arm64-v8a, armeabi-v7a and x86_64.
+- Application ID: `io.github.xiaoshengwpp.diplay.geely`. Native ABIs: arm64-v8a, armeabi-v7a and x86_64.
 
 The complete official tree includes the newer settings and presentation system, theme choices, software Opus encoder, video pacing/backlog recovery, updated native echo processing, transport/network changes, tests and dependency declarations. Their upstream opt-in/default behavior is retained except for the product boundaries below. No generic claim of head-unit or iPhone compatibility follows from a source build.
 

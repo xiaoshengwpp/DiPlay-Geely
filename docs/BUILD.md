@@ -1,6 +1,6 @@
-# Build DiPlay Geely 0.2.22-geely.1
+# Build DiPlay-Geely
 
-The Geely app is based on [DiPlay v0.2.22](GEELY-UPSTREAM-0.2.22.md). The mobile version is `0.2.22-geely.1` (version code `41001`). The [owner build](OWNER-CLOUD-RELEASE.md) checks the pinned source revision and version before using any signing inputs. Its artifact name comes from that verified version. Publication is a separate action.
+[DiPlay-Geely](GEELY-UPSTREAM.md) targets the 2025 Geely Xingyue L. The [version configuration](../gradle/geely-version.properties) defines the current mobile version, `0.2.22.2` (code `41002`). For the expected package metadata and signing certificate, see the [release checklist](OWNER-CLOUD-RELEASE.md).
 
 Source-only validation outputs are unsigned and contain no accessory identity. They are not installable standalone CarPlay deliveries. Do not publish them as the finished Geely release.
 
@@ -77,7 +77,7 @@ Check that this file exists:
 mobile/build/outputs/apk/debug/mobile-debug.apk
 ```
 
-The debug application ID is `io.github.xiaoshengwpp.diplay.geely.hudtest`.
+The debug application ID is `io.github.xiaoshengwpp.diplay.geely.debug`.
 The release application ID is `io.github.xiaoshengwpp.diplay.geely`.
 
 The source APK contains no accessory identity unless you supply runtime authentication assets.
@@ -142,10 +142,10 @@ Check both files in the APK against your selected local inputs:
 - `assets/offline-mfi/certificate.p7b`.
 
 Use this APK for a standalone connection test.
-Update the existing test app with the same signing key to keep its settings.
-Different signing keys cannot update the same installed application.
 
 ## Build a release APK
+
+Use a clean test device for the independent Release installation.
 
 Prepare the runtime assets as described in the car-test procedure.
 Set these environment variables locally:
@@ -169,17 +169,13 @@ The output is `mobile/build/outputs/apk/release/mobile-release.apk`.
 The APK contains the runtime identity you supplied.
 Recipients can extract that identity from the APK.
 The APK excludes the Android signing key.
-See [the project notices](THIRD_PARTY_NOTICES.md) for the experimental identity used in public releases.
-
-The public source archive matches the release tag.
-It excludes runtime identities, signing keys, local configuration, and build output.
-The retired `build-beta.py` helper is no longer part of the build procedure.
+Keep the current package private. See the [third-party notices](THIRD_PARTY_NOTICES.md) for licensing details.
 
 ## Owner-controlled Geely release and publication
 
 The five variable names above are configuration inputs, not materials supplied by this source archive. The owner must provision legitimate runtime authentication and an existing stable Android signing key in a secure build environment, outside the checkout. Do not paste their contents or passwords into issues, logs, source files or chat. The runtime directory is restricted to `offline-mfi/identity.pk8` and `offline-mfi/certificate.p7b`; additional files, symlinks and paths inside the source tree fail preflight. Do not use the source-only init script for this owner-controlled release build, because that script intentionally refuses these inputs and disables debug signing.
 
-After `:mobile:assembleRelease`, the owner must verify the package/version, intended signing-certificate fingerprint, three supported ABIs and release artifact checksum. Validate installation and core iPhone/vehicle behavior before describing the APK as compatible. Preserve the same signing key for subsequent updates.
+After `:mobile:assembleRelease`, the owner must verify the package name, version, three supported ABIs and APK checksum. Validate installation and core iPhone/vehicle behavior before describing the APK as compatible. Check the signing certificate against the fingerprint in the release checklist.
 
 Use the [owner build guide](OWNER-CLOUD-RELEASE.md) to check the artifact before distribution. Never publish signing inputs, loose authentication assets or raw build logs.
 
@@ -193,5 +189,5 @@ Use the [owner build guide](OWNER-CLOUD-RELEASE.md) to check the artifact before
 | Java or Gradle JDK version is incorrect | Set the terminal JDK and Android Studio Gradle JDK to Java 25. |
 | Source APK cannot start standalone CarPlay | Supply runtime authentication assets. Use `:mobile:assembleStandaloneDebug`. |
 | Standalone task reports missing authentication files | Check the external directory path and both required files. |
-| Android rejects an app update | Use the same application ID and signing key as the installed app. |
+| Android reports a signature conflict | Verify the package and signing certificate before installing on a clean test device. |
 

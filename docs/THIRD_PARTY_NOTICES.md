@@ -4,11 +4,11 @@
 
 DiPlay-Geely is a modified community receiver targeting the 2025 Geely Xingyue L (KX11-A2 and KX11-A3). We thank the authors and contributors of:
 
-- [shihabal3amri/DiPlay](https://github.com/shihabal3amri/DiPlay) — upstream DiPlay receiver and the 0.2.22 base.
+- [shihabal3amri/DiPlay](https://github.com/shihabal3amri/DiPlay) — upstream DiPlay receiver and the [source baseline](https://github.com/shihabal3amri/DiPlay/tree/27c342ab7f73c41286153629bd977b3d5c426504).
 - [carlito12345/DiPlay](https://github.com/carlito12345/DiPlay) — community DiPlay development and integration references.
 - [tianwenbro/DiPlay-GeeLy](https://github.com/tianwenbro/DiPlay-GeeLy) — Geely integration reference (f955b91): KX11 sensor bindings, steering controls, secondary displays, HUD, hotspot discovery, audio routing and codec fallbacks. Adapted for a single application without the separate vehicle bridge.
 
-See [GPL-3.0](../LICENSE) and the [change history](../CHANGELOG.md). Preserve original copyright and license notices, identify modifications and provide corresponding source as required when distributing binaries. Separately licensed components remain subject to their own terms below.
+See [GPL-3.0](../LICENSE) and the [current Geely features](../CHANGELOG.md). Preserve original copyright and license notices, identify modifications and provide corresponding source as required when distributing binaries. Separately licensed components remain subject to their own terms below.
 
 ## Receiver
 

@@ -7,7 +7,7 @@ This review branch restores the previously validated 0.2.16 Geely source checkpo
 - Checkpoint archive SHA-256: `feff790f577565dd1442dbbe55596b536a60634fc0bcedaf736bc92e686f7088`. All 1,232 manifest entries verified; four generated Python bytecode files are intentionally excluded from Git.
 - Official 0.2.16 source: `bac419695ca26b7e67d204a279333ca52132c2cb`.
 - Compared complete current main (`a69470c6ba00c70035f8c259f266334c3bc63bb6`), PR1 (`7861ef31b0245fcb20051be295489e8486359f28`) and PR2 (`7d1491b208bc1dd6a46dc61824476d7e83c4cce1`) trees. Custom code deltas against official 0.2.8 were separately reviewed; immutable Geely boundaries retain or strengthen the older guards.
-- Preserved the three Geely issue templates byte-for-byte, the target scope (Xingyue L 2025 Lanxing only), privacy/reporting guidance, independent package, version rules and release-channel policy. README version examples now match 0.2.16-geely.1 / 35001.
+- Preserved the three Geely issue templates byte-for-byte, the target scope (Xingyue L 2025 Lanxing only), privacy/reporting guidance, independent package, version rules and release-channel policy.
 - Restored the Geely debug label and removed unnecessary BYD debug package visibility. Added a repository guard preventing this fork from deploying the upstream Pages site.
 - Historical release/extraction scripts are not copied to this review tree. Existing PRs and their histories are retained unchanged. The ordinary release entry remains subject to external owner-provisioned inputs, outside this source-check task.
 

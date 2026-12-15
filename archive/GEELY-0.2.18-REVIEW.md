@@ -11,7 +11,7 @@ Historical record of the initial 0.2.18 integration and inactive-backend cleanup
 
 Every changed source file was retrieved at the exact target and checked against its Git blob SHA and byte count. Thirty-three fork-modified paths used independently verified 0.2.16 ancestors for three-way integration. Thirteen files needed explicit conflict resolution. This is a code integration, not merely a version-number change. Core changes include USB configuration/identification recovery, charging-current selection, Bluetooth link diagnostics, video queue/decoder improvements, RTP/feedback handling, album-art recovery and upstream regression tests.
 
-The review branch is based on PR #7 and must not be merged or published by this validation workflow. Version metadata is `0.2.18-geely.1`, Android code `37001`.
+The review branch is based on PR #7 and must not be merged or published by this validation workflow.
 
 ## Preserved product behavior
 

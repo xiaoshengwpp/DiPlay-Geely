@@ -6,7 +6,7 @@
 - Previously integrated official main: `f0f1eadca5cb114b8fd469eb6b89f38a0615392f`.
 - Official 0.2.20 tag: `3c95c936859e8a9153f0040caf2337adddb9e3e4`; official merged main: `969f871433b76f6c59f3c93619f7cb5872fdd15d`. Both point to source tree `7910229e6c4786f160327b37083566385d8268ad`.
 - Reviewed increment: 10 commits / 26 upstream paths, merged PRs #793, #791, #797, #798 and #799.
-- Source version: `0.2.20-geely.1`, versionCode `39001`, using the existing upstream-code × 1000 + Geely revision convention. No tag, signed build, release or installation is part of this source update.
+- This source integration did not create a tag, a signed build or a release.
 
 ## Portable diagnostics and bounded call routing
 

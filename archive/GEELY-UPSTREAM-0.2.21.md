@@ -5,7 +5,7 @@
 - Prior accepted fork: `c9491a0ee03e53e2ff8bfd83baa34ceb441fc577` (tree `1c6a945117257f9597ffcac748a33e1ea4fad252`).
 - Prior upstream: `1b1ac5f27986ce83b6d17fdd8c4d1be852fbbb70`.
 - Reviewed upstream: official main `6d3b8a8ce927cb4b115b8c3881f17619433e93b1`; identical tree `4b640d99daf545b22bad7b2328b7d5a394f29ee4` to release tag commit `49bf3bc2b011cb5ee7c7f4da9b99b18cbd3a23a2`. The comparison contains 81 commits and 132 paths.
-- Source version: `0.2.21-geely.1`, versionCode `40001`. This is a review candidate, not a signed release. Application ID, three ABI filters, app minimum API25, owner signing workflow and historical source pin are preserved. Shared/common/native upstream minimum API24 does not lower the application's API25 minimum.
+- The application minimum stays at API 25 even though the shared, common and native modules support API 24.
 
 ## Behavior and preserved boundaries
 

@@ -1,11 +1,11 @@
-# 吉利能力适配审查分支
+# 吉利车机能力适配说明
 
-本次是 0.2.18-geely.2（versionCode 37002）源码候选，不替换已发布的 v0.2.18-geely.1，也不是 2025 星越 L 的实车兼容认证。基于已合并的 SYSTEM 语言默认值与部分上游 0.2.19 音频修复继续适配，并非全量 0.2.19 升级。
+本文记录方向盘按键、声音和副屏适配的设计与限制。星越 L 的适用范围见[车型兼容性](../docs/COMPATIBILITY.md)。
 
 ## 改动与默认行为
 
-- 语言恢复上游“跟随系统”。保留用户已保存的语言，以及 Android 13+ 已存在的应用语言。旧版本自动写入的中文无法与主动选择区分，不会擅自清空。
-- 恢复官方 0.2.18 的吉利 InputService 方向盘桥接，并增加服务访问检查、会话代数、取消重试和晚到回调拒绝。自动选择范围收窄到上游已报告的 `geely_fx11`、`CS11_A4`、DesaySV、Android 11 组合，仍须服务可用。未知硬件默认不绑定；高级设置中的实验开关可明确选择，下次 CarPlay 连接生效。
+- 语言默认跟随系统。保留用户已保存的语言，以及 Android 13 及以上系统中设置的应用语言。
+- 使用吉利 InputService 方向盘桥接，并增加服务访问检查、会话代数、取消重试和晚到回调拒绝。自动选择范围收窄到上游已报告的 `geely_fx11`、`CS11_A4`、DesaySV、Android 11 组合，仍须服务可用。未知硬件默认不绑定；高级设置中的实验开关可明确选择，下次 CarPlay 连接生效。
 - 蓝牙音频模式只订阅 Siri 私有码，避免与 AVRCP 重复。标准前台媒体键与私有事件需要当前 CarPlay 会话，通话期间让给通话处理；重复来源的同一动作去重。
 - Siri 麦源独立为自动、标准 VOICE_RECOGNITION、兼容 VOICE_COMMUNICATION。自动仅对已知硬件使用兼容源，未知硬件使用标准源。下次 Siri 请求读取设置。普通电话上行、音频模式和回声消除路径保留。
 - OEM 电话音频状态不是普通 CarPlay 电话语音。原上游的额外 Telecom 后端面向 BYD，尚无经验证的吉利实现，本次不重新启用。诊断明确报告缺少后端。纯控制器仅在需要的通话真实获得活动后端时，才允许交出应用侧回声消除责任。
@@ -39,6 +39,6 @@ adb shell dumpsys window displays
 
 ## 参考源码
 
-- 官方 0.2.18：[GeelyWheelKeys](https://github.com/shihabal3amri/DiPlay/blob/e8d23603ccf5aa9c32ad5c999656c5fb492c83e6/common/src/main/java/com/shilapi/xcertplay/GeelyWheelKeys.kt)、[吉利贡献 PR #626](https://github.com/shihabal3amri/DiPlay/pull/626)
+- 上游实现见[GeelyWheelKeys](https://github.com/shihabal3amri/DiPlay/blob/e8d23603ccf5aa9c32ad5c999656c5fb492c83e6/common/src/main/java/com/shilapi/xcertplay/GeelyWheelKeys.kt)、[吉利贡献 PR #626](https://github.com/shihabal3amri/DiPlay/pull/626)
 - 可见副屏导航的研究参考：[carlito GeelyHudProjection](https://github.com/carlito12345/DiPlay/blob/505d34a2d6995e7194d645e96bbd1a5769135b7a/common/src/main/java/com/shilapi/xcertplay/GeelyHudProjection.kt)。本候选采用普通 Presentation，不采用其 GD 车辆桥或 OEM 控制。
 - [Android ADB 文档](https://developer.android.com/tools/adb)

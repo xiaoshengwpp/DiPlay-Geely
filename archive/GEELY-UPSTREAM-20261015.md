@@ -5,7 +5,7 @@
 - Fork baseline: `832e2604ff2eff4a738ab06a6a03e6e89a8d30f7`, reviewed tree `07bfb0713792cc21416c8cf9a576e634f23c8c5d`.
 - Official source range: [`969f8714...1b1ac5f2`](https://github.com/shihabal3amri/DiPlay/compare/969f871433b76f6c59f3c93619f7cb5872fdd15d...1b1ac5f27986ce83b6d17fdd8c4d1be852fbbb70), 37 commits and 61 changed upstream paths.
 - This includes merged PRs 794, 795, 804, 811, 813, 814, 818, 823, 824, 827, 830 and release-note updates 833/834. Unmerged PR822 is excluded.
-- Official published version is still 0.2.20. Fork source version remains `0.2.20-geely.1` / `39001`; this integration does not publish a release or change the owner-signing workflow's historical source pin.
+- This integration leaves the owner signing workflow unchanged.
 
 ## Adaptation decisions
 
