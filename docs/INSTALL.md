@@ -1,6 +1,18 @@
 # 安装与连接 iPhone
 
-**DiPlay-Geely 0.2.22.2 暂未开放下载。** 本指南适用于 2025 款吉利星越 L（KX11）的 A2 和 A3 三联屏车机。
+## 下载与校验
+
+**[下载 DiPlay-0.2.22.2.apk](https://github.com/xiaoshengwpp/DiPlay-Geely/releases/download/v0.2.22.2/DiPlay-0.2.22.2.apk)**（Android 7.1 及以上）
+
+也可以在 [GitHub 正式版发布页](https://github.com/xiaoshengwpp/DiPlay-Geely/releases/tag/v0.2.22.2) 的 **Assets** 中选择同名 APK。标有 **Source code** 的压缩包是源码，不能直接安装。
+
+本版安装包供模拟器测试使用。2025 款吉利星越 L（KX11）的 A2 和 A3 三联屏车机均[待实车验证](GEELY-ROADMAP.md)。
+
+下载后可用文件校验工具计算 APK 的 SHA-256。若结果与下方数值不同，请勿安装。
+
+```text
+e246e4d291a38e79f994f8cf731d2b62200387e7de27247629b9cf7bf37fd54d
+```
 
 ## 安装
 

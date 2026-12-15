@@ -1,6 +1,8 @@
 # DiPlay-Geely 0.2.22.2 使用说明
 
-本版面向 **2025 款吉利星越 L（KX11 A2、A3）**，暂未开放下载。两款车机的实际表现仍待确认。
+[0.2.22.2 正式版](https://github.com/xiaoshengwpp/DiPlay-Geely/releases/tag/v0.2.22.2) 已发布。[下载安装包并核对文件](INSTALL.md#下载与校验)。
+
+本版提供模拟器用的 APK。**2025 款吉利星越 L（KX11 A2、A3）** 的实车兼容性仍待验证。
 
 ## 首次使用
 

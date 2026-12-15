@@ -2,7 +2,9 @@
 
 DiPlay-Geely 是为 2025 款星越 L 开发的 CarPlay 接收应用。**KX11 A2 和 A3 三联屏车机共用一个安装包**，车机只需安装 DiPlay-Geely，iPhone 无需安装配套应用。
 
-**当前版本 0.2.22.2** · 暂未开放下载，A2 和 A3 的实车兼容性待确认。
+**[下载 0.2.22.2 正式版 APK](https://github.com/xiaoshengwpp/DiPlay-Geely/releases/download/v0.2.22.2/DiPlay-0.2.22.2.apk)** · [GitHub 发布页](https://github.com/xiaoshengwpp/DiPlay-Geely/releases/tag/v0.2.22.2)
+
+本版安装包供模拟器测试使用。A2 和 A3 的实车兼容性仍待验证。
 
 [本版功能](CHANGELOG.md) · [安装与连接](docs/INSTALL.md) · [适配进度](docs/GEELY-ROADMAP.md) · [常见问题](docs/COMPATIBILITY.md)
 
