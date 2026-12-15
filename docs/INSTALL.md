@@ -2,7 +2,7 @@
 
 目标车型：**2025 款吉利星越 L**（车型代号 KX11，A2 和 A3 两版三联屏车机共用一个安装包）。安装时无需区分版本，详见[车型与兼容性](COMPATIBILITY.md)。
 
-**0.2.22.2 尚未发布**，本轮未在本地构建或实车验证。[0.2.18-geely.1](https://github.com/xiaoshengwpp/DiPlay-Geely/releases/tag/v0.2.18-geely.1) 是历史版本，不是这次适配的安装包。以下为适配版发布后的操作指引。
+**0.2.22.2 暂未公开发布。** [历史版本 0.2.18-geely.1](https://github.com/xiaoshengwpp/DiPlay-Geely/releases/tag/v0.2.18-geely.1) 不包含本轮改进。以下步骤供新版发布后使用。
 
 ## 安装一个应用
 
