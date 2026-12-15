@@ -37,12 +37,15 @@ class Geely0218IntegrationTest(unittest.TestCase):
         settings = (COMMON / 'GeelyInputSettings.kt').read_text()
         self.assertIn('getBoolean("manual_enabled", false)', settings)
         self.assertIn('GeelyVendorPolicy.geelyInput &&', settings)
-        self.assertIn('GeelyCapability.inputAllowed(GeelyHeadUnit.detected, manualEnabled(context))', settings)
+        self.assertIn('GeelyCapability.inputAllowed(', settings)
+        self.assertIn('GeelySteeringKeyCodes.enabledByDefault()', settings)
+        self.assertIn('if (prefs(context).contains("manual_enabled")) manualEnabled(context) else null', settings)
         capability = (SHARED / 'network/GeelyCapability.kt').read_text()
-        for required in ('product.equals("geely_fx11", ignoreCase = true) &&',
-                         'model.equals("CS11_A4", ignoreCase = true) &&',
-                         'manufacturer.equals("DesaySV", ignoreCase = true) && sdkInt == 30',
-                         'knownHardware || manualEnabled',
+        self.assertNotIn('geely_fx11', capability)
+        self.assertNotIn('CS11_A4', capability)
+        for required in ('isKx11(product, model)', 'product.equals("geely_kx11", true)',
+                         '"KX11_A2", "KX11_A3"',
+                         'manualEnabled ?: knownHardware',
                          'resolved && enabled && applicationEnabled && exported && permissionGranted'):
             self.assertIn(required, capability)
         detection = (SHARED / 'network/GeelyHeadUnit.kt').read_text()
@@ -128,22 +131,27 @@ class Geely0218IntegrationTest(unittest.TestCase):
                          'event.repeatCount != 0 || bluetoothAudio'):
             self.assertIn(required, media)
 
-    def test_language_defaults_migration_and_script_precedence_are_preserved(self):
-        # Assert the reviewed behavior rather than pinning unrelated whitespace/comments to a blob.
+    def test_only_simplified_chinese_and_english_are_packaged(self):
+        import xml.etree.ElementTree as ET
+        for module in ('common', 'shared', 'mobile'):
+            res = ROOT / module / 'src/main/res'
+            self.assertEqual({'values', 'values-zh-rCN'}, {d.name for d in res.glob('values*') if d.is_dir()})
+        config = ET.parse(ROOT / 'common/src/main/res/xml/locales_config.xml')
+        self.assertEqual(['zh-CN', 'en'], [node.get('{http://schemas.android.com/apk/res/android}name')
+                                            for node in config.findall('locale')])
+        self.assertIn('localeFilters += listOf("zh-rCN", "en")', (ROOT / 'mobile/build.gradle.kts').read_text())
+
+    def test_language_defaults_and_migration(self):
         text = (COMMON / 'AppLocale.kt').read_text()
-        for required in ('if (locales.isEmpty) return SYSTEM',
-                         '.getString(KEY_LANGUAGE, SIMPLIFIED_CHINESE)?.takeIf { it in ALL } ?: SYSTEM',
-                         'if (prefs.getBoolean(KEY_MIGRATED, false)) return',
-                         'if (manager.applicationLocales.isEmpty && previous != null)',
+        for required in ('val ALL = listOf(SIMPLIFIED_CHINESE, ENGLISH, SYSTEM)',
+                         'if (locales.isEmpty) return SYSTEM',
+                         '.getString(KEY_LANGUAGE, SIMPLIFIED_CHINESE)?.takeIf { it in ALL } ?: SIMPLIFIED_CHINESE',
+                         'selected.language != ENGLISH && selected != Locale.SIMPLIFIED_CHINESE',
+                         'manager.applicationLocales = LocaleList(Locale.SIMPLIFIED_CHINESE)',
+                         'else if (!migrated)', 'locale(savedLanguage(context))',
                          'locale(language)?.let { LocaleList(it) } ?: LocaleList.getEmptyLocaleList()',
-                         'val locale = locale(preference(context)) ?: return context',
-                         'return when (selected.script)',
-                         '"Hant" -> TRADITIONAL_CHINESE',
-                         '"Hans" -> SIMPLIFIED_CHINESE',
-                         'else -> if (selected.country in setOf("TW", "HK", "MO"))'):
+                         'val locale = locale(preference(context)) ?: return context'):
             self.assertIn(required, text)
-        self.assertIn('locale(prefs.getString(KEY_LANGUAGE, SIMPLIFIED_CHINESE) ?: SYSTEM)', text)
-        self.assertLess(text.index('return when (selected.script)'), text.index('selected.country'))
 
 if __name__ == '__main__':
     unittest.main()

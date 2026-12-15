@@ -13,6 +13,7 @@ class SettingsTranslationsTest {
     @Test fun everySettingsStringIsTranslatedWithTheSamePlaceholders() {
         val base = strings(File(res, "values")).filterKeys { it.startsWith("settings_") }
         val locales = res.listFiles { file -> file.name.matches(Regex("values-[a-z]{2}(-r[A-Z]{2})?")) }!!
+        assertEquals(setOf("values-zh-rCN"), locales.map { it.name }.toSet())
         for (locale in locales) {
             val translated = strings(locale)
             assertEquals(locale.name, emptySet<String>(), base.keys - translated.keys)

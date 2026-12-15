@@ -1,0 +1,12 @@
+<resources>
+    <string name="settings_kx11_readings">查看车况</string>
+    <string name="settings_kx11_no_data">暂时无法读取车况</string>
+    <string name="settings_kx11_speed">车速</string>
+    <string name="settings_kx11_mileage">总里程</string>
+    <string name="settings_kx11_range">剩余续航</string>
+    <string name="settings_kx11_outside">车外温度</string>
+    <string name="settings_kx11_inside">车内温度</string>
+    <string name="settings_kx11_media">音乐输出设备</string>
+    <string name="settings_kx11_guidance">导航输出设备</string>
+    <string name="settings_kx11_route_hint">更改输出设备后，下次连接 CarPlay 时生效。</string>
+</resources>

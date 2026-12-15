@@ -8,6 +8,38 @@ ROOT = Path(__file__).resolve().parents[1]
 S = ROOT / 'shared/src/main/java/com/shilapi/xcertplay'
 A = '{http://schemas.android.com/apk/res/android}'
 class GeelyBoundaryContract(unittest.TestCase):
+    def test_kx11_features_ship_in_the_mobile_application(self):
+        host = ROOT / 'common/src/main'
+        build = (ROOT / 'mobile/build.gradle.kts').read_text()
+        self.assertIn('implementation(project(":common"))', build)
+        self.assertIn('implementation(project(":shared"))', build)
+        manifest = ET.parse(host / 'AndroidManifest.xml').getroot()
+        activities = {a.get(A+'name'): a for a in manifest.findall('application/activity')}
+        for name in ('GeelyProjectionEditorActivity', 'VehicleMapProjectionActivity', 'SteeringControlsActivity'):
+            self.assertEqual('false', activities['com.shilapi.xcertplay.' + name].get(A+'exported'))
+            self.assertTrue((host / 'java/com/shilapi/xcertplay' / (name + '.kt')).is_file())
+        self.assertTrue((host / 'res/raw/xingyue_l_kx11_properties.json').is_file())
+        forbidden = re.compile(r'com\.geely\.desktop\.vehicle|VehicleProjectionClient|vehicle-bridge|vehicle-probe')
+        for module in ('mobile', 'common', 'shared'):
+            for path in (ROOT / module).glob('build.gradle*'):
+                self.assertNotRegex(path.read_text(), forbidden, str(path))
+            for path in (ROOT / module / 'src/main').rglob('*'):
+                if path.suffix in ('.kt', '.java', '.aidl', '.xml'):
+                    self.assertNotRegex(path.read_text(), forbidden, str(path))
+
+    def test_kx11_guide_has_no_other_car_defaults_or_vendor_prompts(self):
+        ui = (ROOT / 'common/src/main/java/com/shilapi/xcertplay/DiPlayActivity.kt').read_text()
+        guide = ui.split('private fun openSetupGuide(', 1)[1].split('private fun connectionSetup(', 1)[0]
+        for obsolete in ('SetupGuide.STEP_CAR', 'setupCarStep(', 'applyFirstSetupDefaults(',
+                         'DiLinkGeneration.', 'SetupGuide.features(', 'BydOutputSettings.'):
+            self.assertNotIn(obsolete, guide)
+        self.assertNotIn('GeelyClusterCapability', ui)
+        self.assertIn('connect(DiPlayPreferences.autoConnectWireless(this))', guide)
+        features = guide.split('private fun setupFeaturesStep(', 1)[1].split('private fun setupDoneStep(', 1)[0]
+        self.assertEqual(4, features.count('toggle(card,'))
+        for key in ('connect_when_diplay_opens', 'report_location_to_iphone', 'settings_geely_input', 'geely_hud_navigation'):
+            self.assertIn('R.string.' + key + ')', features)
+
     def test_unsupported_vendor_policy_is_immutable_and_cannot_enable_saved_features(self):
         text = (S / 'hud/GeelyVendorPolicy.kt').read_text()
         for field in ('bydNavigation','bydCluster','bydClusterSong','launcherMapSharing',
@@ -18,7 +50,7 @@ class GeelyBoundaryContract(unittest.TestCase):
             self.assertNotRegex(text, rf'\bvar {field}\b')
     def test_compiled_geely_adapters_are_available_without_claiming_runtime_support(self):
         text = (S / 'hud/GeelyVendorPolicy.kt').read_text()
-        for field in ('geelyInput', 'geelyMicrophoneOverride', 'foregroundMediaKeys'):
+        for field in ('geelyInput', 'geelyVehicleMap', 'geelyMicrophoneOverride', 'foregroundMediaKeys'):
             self.assertRegex(text, rf'\bval {field}: Boolean = true\b')
             self.assertNotRegex(text, rf'\bvar {field}\b')
     def test_map_video_and_automatic_accessibility_are_disabled(self):
@@ -31,7 +63,9 @@ class GeelyBoundaryContract(unittest.TestCase):
     def test_controller_sanitizes_forged_video_and_cluster_config(self):
         text=(S/'orchestration/CarPlayController.kt').read_text()
         self.assertIn('videoInCar = GeelyVendorPolicy.videoWhileParked && airPlayConfig.videoInCar',text)
-        self.assertIn('cluster = if (GeelyVendorPolicy.bydCluster) airPlayConfig.cluster else null',text)
+        self.assertIn('GeelyVendorPolicy.geelyVehicleMap && vehicleMapSelected && airPlayConfig.cluster?.initialUrl == CarPlayClusterDisplay.MAP_URL', ' '.join(text.split()))
+        self.assertIn('vehicleMapSelected: Boolean = false', text)
+        self.assertIn('cluster = if (GeelyVendorPolicy.bydCluster || vehicleMap) airPlayConfig.cluster else null',text)
         self.assertIn('field = if (GeelyVendorPolicy.videoWhileParked) value else null',text)
     def test_local_adb_is_disabled_before_network_or_key_storage(self):
         text=(S/'adb/LocalAdb.kt').read_text()
@@ -57,5 +91,5 @@ class GeelyBoundaryContract(unittest.TestCase):
         from geely_version import read_version
         data=read_version()
         self.assertEqual((data['upstreamVersionName'],data['upstreamVersionCode'],data['versionName'],data['versionCode']),
-                         ('0.2.22',41,'0.2.22-geely.1',41001))
+                         ('0.2.22',41,'0.2.22.2',41002))
 if __name__=='__main__':unittest.main()

@@ -26,6 +26,8 @@ class GeelyWheelKeyCodesTest {
                 GeelyWheelKeyCodes.KEY_NEXT,
                 GeelyWheelKeyCodes.KEY_PREVIOUS,
                 GeelyWheelKeyCodes.KEY_VOICE_ASSIST,
+                GeelyWheelKeyCodes.KEY_SEEK_NEXT,
+                GeelyWheelKeyCodes.KEY_SEEK_PREVIOUS,
             ),
             GeelyWheelKeyCodes.registeredCodes(bluetoothAudio = false).toList(),
         )
@@ -46,6 +48,8 @@ class GeelyWheelKeyCodesTest {
             GeelyWheelKeyCodes.KEY_PLAY_PAUSE,
             GeelyWheelKeyCodes.KEY_NEXT,
             GeelyWheelKeyCodes.KEY_PREVIOUS,
+            GeelyWheelKeyCodes.KEY_SEEK_NEXT,
+            GeelyWheelKeyCodes.KEY_SEEK_PREVIOUS,
         )
         mediaKeys.forEach { key ->
             assertFalse(
@@ -57,5 +61,27 @@ class GeelyWheelKeyCodesTest {
                 key in GeelyWheelKeyCodes.registeredCodes(bluetoothAudio = false).toList(),
             )
         }
+    }
+
+    @Test fun exactKx11VariantsEnableSteeringWithoutTheFx11BuildTuple() {
+        val capability = com.shilapi.xcertplay.network.GeelyCapability
+        for (model in listOf("KX11", "kx11_a2", "KX11_A3", "kx11-a3", "geely_kx11")) {
+            assertTrue(capability.knownHardware(null, model, null, 33))
+        }
+        assertTrue(capability.knownHardware("geely_kx11", null, null, 30))
+        assertFalse(capability.knownHardware(null, "KX11_A30", null, 30))
+    }
+
+    @Test fun suppressOnlyInterceptedSameKeyShortClickThrough500ms() {
+        val filter = SteeringPressFilter()
+        fun accept(code: Int, gesture: SteeringGesture, time: Long, held: Boolean = true) =
+            filter.accept(GeelySteeringKeyEvent(code, gesture, time), held)
+        assertTrue(accept(1, SteeringGesture.DOWN, 0))
+        assertTrue(accept(2, SteeringGesture.SHORT, 10))
+        assertFalse(accept(1, SteeringGesture.SHORT, 500))
+        assertTrue(accept(1, SteeringGesture.DOWN, 510))
+        assertTrue(accept(1, SteeringGesture.SHORT, 1011))
+        assertFalse(accept(1, SteeringGesture.DOWN, 1100, false))
+        assertTrue(accept(1, SteeringGesture.SHORT, 1150, false))
     }
 }

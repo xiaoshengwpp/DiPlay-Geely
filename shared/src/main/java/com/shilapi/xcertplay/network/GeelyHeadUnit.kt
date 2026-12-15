@@ -5,7 +5,7 @@ import android.os.Build
 /**
  * Exact known firmware family for upstream Geely input and Siri microphone compatibility.
  * Detection does not enable an integration: each consumer still checks its own capability/setting.
- * Unknown Geely/Lynk models are not covered by matching the brand, a substring, or one identifier.
+ * Only KX11 product or model IDs are recognized automatically.
  */
 object GeelyHeadUnit {
     val detected: Boolean get() = runCatching {

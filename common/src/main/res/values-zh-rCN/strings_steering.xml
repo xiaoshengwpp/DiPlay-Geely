@@ -1,0 +1,13 @@
+<resources>
+    <string name="settings_steering_controls">方向盘按键测试与学习</string>
+    <string name="steering_waiting">请停车后按下方向盘按键。此页面打开时暂停向 CarPlay 发送按键。</string>
+    <string name="steering_unavailable">请开启吉利方控并检查 OneOS 输入服务是否可用。</string>
+    <string name="steering_selected">按键 %1$d · %2$s</string>
+    <string name="steering_assign">分配功能</string>
+    <string name="steering_none">未分配</string>
+    <string name="steering_play_pause">播放 / 暂停</string>
+    <string name="steering_next">下一曲</string>
+    <string name="steering_previous">上一曲</string>
+    <string name="steering_siri">Siri（长按）</string>
+    <string name="steering_reset">恢复默认按键</string>
+</resources>

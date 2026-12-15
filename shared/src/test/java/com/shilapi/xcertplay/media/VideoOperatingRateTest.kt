@@ -27,6 +27,12 @@ class VideoOperatingRateTest {
         )
     }
 
+    @Test fun matchingHardwareKeepsTheDefaultAndSoftwareFallbacks() {
+        val attempts = videoDecoderAttempts(60, "software", preferredHardware = "hardware")
+        assertEquals(DecoderAttempt("hardware", tuned = true, operatingRate = 60), attempts.first())
+        assertEquals(videoDecoderAttempts(60, "software"), attempts.dropWhile { it.codecName == "hardware" })
+    }
+
     @Test fun withoutARateTheAttemptsAreTheOnesBefore() {
         assertEquals(
             listOf(DecoderAttempt(null, tuned = true), DecoderAttempt(null, tuned = false)),

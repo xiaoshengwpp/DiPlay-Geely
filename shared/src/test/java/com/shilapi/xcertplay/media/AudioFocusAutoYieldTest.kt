@@ -177,6 +177,26 @@ class AudioFocusAutoYieldTest {
         assertTrue(volumes(late).isEmpty())
     }
 
+    @Test fun geelyGuidanceOverlaysMusicAndLastPhoneReleaseRestoresIt() {
+        for (enabled in listOf(false, true)) {
+            val coordinator = AudioFocusCoordinator(context, enabled, factoryRouting = true).also(coordinators::add)
+            val music = track(); val guidance = track(); val phone = track(); val replacement = track()
+            coordinator.acquire(music, AudioChannel.MEDIA, attributes)
+            coordinator.acquire(guidance, AudioChannel.NAVIGATION, attributes)
+            assertTrue(volumes(music).isEmpty())
+            coordinator.acquire(phone, AudioChannel.PHONE, attributes)
+            coordinator.acquire(replacement, AudioChannel.PHONE, attributes)
+            val stale = coordinator.listener
+            coordinator.release(phone)
+            assertEquals(listOf(0f), volumes(music))
+            coordinator.release(replacement)
+            stale.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            assertEquals(listOf(0f, 1f), volumes(music))
+            assertTrue(volumes(guidance).isEmpty())
+            coordinator.close()
+        }
+    }
+
     private fun coordinator(enabled: Boolean = true, autoYield: Boolean = true) =
         AudioFocusCoordinator(context, enabled, autoYield).also(coordinators::add)
     private fun track(): AudioTrack = AudioTrack.Builder().setAudioAttributes(attributes)

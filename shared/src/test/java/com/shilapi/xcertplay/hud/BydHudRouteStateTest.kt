@@ -131,13 +131,14 @@ class BydHudRouteStateTest {
             BydHudRouteState.ROUTE_GUIDANCE_UPDATE,
             tlvs(
                 tlv(0x01, 1), tlv(0x03, *utf8z("Hauptstraße")), tlv(0x05, 0, 0, 0, 0, 0x68, 0xd5, 0x2a, 0x40),
-                tlv(0x0a, 0, 0, 1, 44), tlv(0x0d, 0, 2),
+                tlv(0x07, 0, 0, 4, 0), tlv(0x0a, 0, 0, 1, 44), tlv(0x0d, 0, 2),
             ),
         )
 
         val guidance = state.current()!!
         assertEquals("Am Wehr", guidance.road)
         assertEquals(0x68d52a40L, guidance.arrivalEpochSeconds)
+        assertEquals(1024L, guidance.remainingMeters)
         assertEquals(300, guidance.distanceMeters)
     }
 

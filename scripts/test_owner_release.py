@@ -14,7 +14,7 @@ from geely_version import VERSION_FILE, read_version
 
 class OwnerReleaseTests(unittest.TestCase):
     BADGING = (
-        "package: name='io.github.xiaoshengwpp.diplay.geely' versionCode='41001' versionName='0.2.22-geely.1'\n"
+        "package: name='io.github.xiaoshengwpp.diplay.geely' versionCode='41002' versionName='0.2.22.2'\n"
         "sdkVersion:'25'\ntargetSdkVersion:'37'\n"
         "launchable-activity: name='com.shilapi.xcertplay.DiPlayActivity'  label='' icon=''\n"
     )
@@ -23,7 +23,12 @@ class OwnerReleaseTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
+        # Test a synthetic release without authorizing this working tree for publication.
+        self.original_lock = r.LOCK
+        lock = patch.object(r, "LOCK", dict(r.LOCK, version_code="41002", version_name="0.2.22.2"))
+        lock.start()
+        self.addCleanup(lock.stop)
         self.source = self.root / "source"
         self.source.mkdir()
         (self.source / "gradle").mkdir()
@@ -42,6 +47,12 @@ class OwnerReleaseTests(unittest.TestCase):
     def extract(self, lock, destination=None):
         with patch.object(r, "LOCK", lock):
             r.extract(self.apk, destination or self.root / "auth", self.source)
+
+    def test_historical_lock_rejects_current_version(self):
+        with patch.object(r, "LOCK", self.original_lock), \
+                patch.object(r.subprocess, "check_output", side_effect=[self.original_lock["source_commit"], ""]):
+            with self.assertRaisesRegex(ValueError, "Source version mismatch"):
+                r.check_source(self.source)
 
     def test_source_version_matches_before_sensitive_steps(self):
         with patch.object(r.subprocess, "check_output", side_effect=[r.LOCK["source_commit"], ""]):
@@ -136,7 +147,7 @@ class OwnerReleaseTests(unittest.TestCase):
         badging = self.BADGING
         signatures = "Signer #1 certificate SHA-256 digest: " + r.RELEASE_CERTIFICATE_SHA256.upper()
         self.assertEqual(r.parse_public_metadata(badging, signatures), r.RELEASE_CERTIFICATE_SHA256)
-        for bad, sig in ((badging.replace("41001", "38001"), signatures), (badging, ""), (badging, signatures + "\n" + signatures)):
+        for bad, sig in ((badging.replace("41002", "38001"), signatures), (badging, ""), (badging, signatures + "\n" + signatures)):
             with self.assertRaises(ValueError): r.parse_public_metadata(bad, sig)
 
     def verify_fixture(self, extra=(), commit=None, dirty="", badging=BADGING, mismatch=False, signatures=SIGNER):

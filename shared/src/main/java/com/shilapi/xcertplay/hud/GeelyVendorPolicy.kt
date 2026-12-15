@@ -16,6 +16,7 @@ object GeelyVendorPolicy {
     val fceCluster: Boolean = false
     val foregroundMediaKeys: Boolean = true
     val bydNavigation: Boolean = false
+    val geelyVehicleMap: Boolean = true
     val bydCluster: Boolean = false
     val bydClusterSong: Boolean = false
     val launcherMapSharing: Boolean = false

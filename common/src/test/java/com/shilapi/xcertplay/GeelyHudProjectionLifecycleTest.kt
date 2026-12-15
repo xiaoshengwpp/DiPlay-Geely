@@ -1,12 +1,13 @@
 package com.shilapi.xcertplay
 
 import android.app.Activity
-import android.app.Presentation
 import android.hardware.display.DisplayManager
 import android.os.Looper
 import android.view.Display
+import com.shilapi.xcertplay.airplay.CarPlayClusterDisplay
+import com.shilapi.xcertplay.hud.CarPlayHudGuidance
 import com.shilapi.xcertplay.glance.CarPlayGlance
-import com.shilapi.xcertplay.iap2.message.Iap2Messages
+import com.shilapi.xcertplay.host.R
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -18,125 +19,132 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowDisplayManager
-import org.robolectric.util.ReflectionHelpers
+import org.robolectric.shadows.ShadowSettings
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [25, 29], manifest = Config.NONE)
+@Config(sdk = [29], manifest = Config.NONE)
 @LooperMode(LooperMode.Mode.PAUSED)
 class GeelyHudProjectionLifecycleTest {
     private lateinit var activity: Activity
-    private lateinit var projection: GeelyHudProjection
     private var displayId = -1
+    private val target get() = GeelyHudProjection.availableDisplays(activity).single { it.id == displayId }
+    private val panel get() = activity.getSystemService(DisplayManager::class.java).getDisplay(displayId)
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
     @Before fun setup() {
-        CarPlayGlance.listener = null
-        CarPlayGlance.setConnected(true)
-        CarPlayGlance.setConnected(false)
-        GeelyHudSelection.clear()
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        displayId = addPublicPanel()
-        projection = GeelyHudProjection(activity)
-        projection.start()
-    }
-
-    private fun addPublicPanel(): Int {
-        // TYPE_VIRTUAL (5) is hidden from the public Android SDK.
-        val id = ShadowDisplayManager.addDisplay("w1280dp-h480dp-mdpi", 5)
-        shadowOf(activity.getSystemService(DisplayManager::class.java).getDisplay(id))
-            .setFlags(Display.FLAG_PRESENTATION)
-        return id
+        displayId = ShadowDisplayManager.addDisplay("w1280dp-h480dp-mdpi", 5)
+        shadowOf(panel).setFlags(Display.FLAG_PRESENTATION)
+        ShadowSettings.setCanDrawOverlays(false)
+        CarPlayGlance.setConnected(true)
+        GeelyHudProjection.attach(activity)
+        idle()
     }
 
     @After fun cleanup() {
-        projection.stop()
+        GeelyHudProjection.detach(activity)
+        idle()
+        CarPlayGlance.setConnected(false)
         ShadowDisplayManager.removeDisplay(displayId)
-        CarPlayGlance.setConnected(false)
         activity.finish()
-        shadowOf(Looper.getMainLooper()).idle()
     }
 
-    private fun guidance() {
-        CarPlayGlance.setConnected(true)
-        CarPlayGlance.onFrame(Iap2Messages.buildRaw(0x5202) { u16(1, 7); u8(3, 2); string(4, "Road") })
-        CarPlayGlance.onFrame(Iap2Messages.buildRaw(0x5201) { u8(1, 1); u32(0x0a, 150); u16List(0x0d, listOf(7)) })
+    @Test fun explicitSelectionPersistsAcrossDetachButCannotMatchReusedIdsOrNames() {
+        assertNull(GeelyHudProjection.selectedDisplay(activity))
+        GeelyHudProjection.selectDisplay(activity, target)
+        GeelyHudProjection.detach(activity)
+        idle()
+        assertEquals(target, GeelyHudProjection.selectedDisplay(activity))
+        AirPlayPersistence.saveGeelyHudDisplay(activity, displayId, "other")
+        assertNull(GeelyHudProjection.selectedDisplay(activity))
+        AirPlayPersistence.saveGeelyHudDisplay(activity, -1, target.name)
+        assertNull(GeelyHudProjection.selectedDisplay(activity))
+        GeelyHudProjection.selectDisplay(activity, null)
+        assertNull(GeelyHudProjection.selectedDisplay(activity))
     }
 
-    private fun refresh() = projection.onDisplayChanged(displayId)
-    private fun presentation(): Presentation? = ReflectionHelpers.getField(projection, "presentation")
-
-    private fun selectAndShow(): Presentation {
-        guidance()
-        assertTrue(GeelyHudSelection.select(activity, displayId))
-        refresh()
-        return requireNotNull(presentation()).also { assertTrue(it.isShowing) }
+    @Test fun neitherProjectionCanUseTheDefaultOrAPrivateDisplay() {
+        assertFalse(GeelyHudProjection.availableDisplays(activity).any { it.id == Display.DEFAULT_DISPLAY })
+        GeelyHudProjection.selectDisplay(activity, target)
+        VehicleMapSettings.select(activity, target)
+        shadowOf(panel).setFlags(Display.FLAG_PRIVATE or Display.FLAG_PRESENTATION)
+        assertNull(GeelyHudProjection.selectedDisplay(activity))
+        assertNull(VehicleMapSettings.screen(activity))
     }
 
-    @Test fun selectionCreatesPresentationAndHostStopRevokesIt() {
-        val shown = selectAndShow()
-        projection.stop()
-        assertFalse(shown.isShowing)
-        assertNull(presentation())
-        assertNull(GeelyHudSelection.selectedDisplayId())
-        projection.start()
-        assertNull(presentation())
+    @Test fun permissionIsRequiredAndDetachClearsGuidanceNotConsent() {
+        GeelyHudProjection.selectDisplay(activity, target)
+        AirPlayPersistence.saveGeelyHudEnabled(activity, true)
+        val turn = CarPlayHudGuidance(45, 2, "Road", 123456789L, 400L)
+        GeelyHudProjection.update(turn)
+        idle()
+        assertTrue(GeelyHudProjection.diagnosticReport(activity).contains("stage=OVERLAY_PERMISSION_REQUIRED"))
+        assertEquals(turn, GeelyHudProjection.currentGuidance())
+        assertEquals(R.string.projection_permission_required, GeelyHudProjection.flyNavigation(activity))
+        GeelyHudProjection.update(null)
+        idle()
+        assertNull(GeelyHudProjection.currentGuidance())
+        GeelyHudProjection.update(turn)
+        GeelyHudProjection.detach(activity)
+        idle()
+        assertNull(GeelyHudProjection.currentGuidance())
+        assertTrue(AirPlayPersistence.loadGeelyHudEnabled(activity))
     }
 
-    @Test fun unexpectedDismissalRequiresSelectionAgain() {
-        selectAndShow().dismiss()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertNull(GeelyHudSelection.selectedDisplayId())
-        refresh()
-        assertNull(presentation())
-    }
-
-    @Test fun rapidReconnectDismissesWithoutRenderingTheNextSessionsGuidance() {
-        val shown = selectAndShow()
+    @Test fun sessionEndClearsGuidanceWithoutWaitingForAClockTick() {
+        GeelyHudProjection.selectDisplay(activity, target)
+        AirPlayPersistence.saveGeelyHudEnabled(activity, true)
+        GeelyHudProjection.update(CarPlayHudGuidance(150, 2, "Road"))
+        idle()
+        assertNotNull(GeelyHudProjection.currentGuidance())
         CarPlayGlance.setConnected(false)
-        guidance()
-        refresh()
-        assertFalse(shown.isShowing)
-        assertNull(presentation())
-        assertNull(GeelyHudSelection.selectedDisplayId())
+        GeelyHudProjection.applyLayout()
+        idle()
+        assertNull(GeelyHudProjection.currentGuidance())
+        assertTrue(GeelyHudProjection.diagnosticReport(activity).contains("stage=DISCONNECTED"))
     }
 
-    @Test fun routeEndClearsPresentationWhileKeepingCurrentSessionSelection() {
-        val shown = selectAndShow()
-        CarPlayGlance.onFrame(Iap2Messages.buildRaw(0x5201) { u8(1, 2) })
-        refresh()
-        assertFalse(shown.isShowing)
-        assertNull(presentation())
-        assertEquals(displayId, GeelyHudSelection.selectedDisplayId())
+    @Test fun layoutCacheTracksStoredJsonIncludingReset() {
+        val first = GeelyProjectionLayout.load(activity)
+        assertSame(first, GeelyProjectionLayout.load(activity))
+        GeelyProjectionLayout.save(activity, listOf(ProjectionElement(ProjectionField.CLOCK, 0f, 0f, 1f, 1f)))
+        val updated = GeelyProjectionLayout.load(activity)
+        assertEquals(ProjectionField.CLOCK, updated.single().field)
+        assertSame(updated, GeelyProjectionLayout.load(activity))
+        activity.getSharedPreferences("geely_projection_layout", 0).edit().remove("layout").apply()
+        assertEquals(GeelyProjectionLayout.defaults(), GeelyProjectionLayout.load(activity))
     }
 
-    @Test fun threeDisplaysOnlyShowGuidanceOnTheChosenPanelAndNeverSwitchOnRemoval() {
-        val other = addPublicPanel()
-        val displays = activity.getSystemService(DisplayManager::class.java)
-        guidance()
-        refresh()
-        val inventory = GeelyDisplayCapabilities.read(activity).displays
-        assertTrue(inventory.single { it.isDefault }.isHostDisplay)
-        assertEquals(setOf(displayId, other), inventory.filter { it.eligibleForManualHud }.map { it.displayId }.toSet())
-        assertNull(presentation())
-        assertTrue(GeelyHudSelection.select(activity, other))
-        refresh()
-        val shown = requireNotNull(presentation())
-        assertEquals(other, shown.display.displayId)
-        assertTrue(shown.isShowing)
-        ShadowDisplayManager.removeDisplay(other)
-        shadowOf(Looper.getMainLooper()).idle()
-        refresh()
-        assertFalse(shown.isShowing)
-        assertNull(GeelyHudSelection.selectedDisplayId())
-        assertNull(presentation())
-        assertNotNull(displays.getDisplay(displayId))
+    @Test fun mapRequiresExplicitOptInAndKeepsNegotiatedAndVisibleGeometrySeparate() {
+        assertNull(VehicleMapSettings.plan(activity))
+        VehicleMapSettings.setEnabled(activity, true)
+        assertNull(VehicleMapSettings.plan(activity))
+        VehicleMapSettings.select(activity, target)
+        val auto = requireNotNull(VehicleMapSettings.plan(activity))
+        assertEquals(target.width, auto.width)
+        assertEquals(target.height, auto.visibleHeight)
+        VehicleMapSettings.saveGeometry(activity, listOf(1600, 900, 720))
+        val config = requireNotNull(VehicleMapSettings.plan(activity)).config()
+        assertEquals(CarPlayClusterDisplay.MAP_URL, config.initialUrl)
+        assertEquals(1600, config.widthPixels)
+        assertEquals(900, config.heightPixels)
+        assertEquals(180, config.viewArea?.bottom)
+        assertTrue(runCatching { VehicleMapSettings.saveGeometry(activity, listOf(640, 480, 481)) }.isFailure)
+        VehicleMapSettings.setEnabled(activity, false)
+        assertNull(VehicleMapSettings.plan(activity))
     }
 
-    @Test fun removalRevokesSelectionWithoutFallingBack() {
-        val shown = selectAndShow()
-        projection.onDisplayRemoved(displayId)
-        assertFalse(shown.isShowing)
-        assertNull(GeelyHudSelection.selectedDisplayId())
-        refresh()
-        assertNull(presentation())
+    @Test fun editorPersistsVisibilityAndRejectsDuplicatesAndOutOfBoundsCards() {
+        val clock = ProjectionElement(ProjectionField.CLOCK, 0.25f, 0.5f, 0.5f, 0.5f, false)
+        GeelyProjectionLayout.save(activity, listOf(clock))
+        assertEquals(listOf(clock), GeelyProjectionLayout.load(activity))
+        assertTrue(runCatching { GeelyProjectionLayout.encode(listOf(clock, clock)) }.isFailure)
+        assertTrue(runCatching { clock.copy(x = 0.75f).validated() }.isFailure)
+        assertTrue(runCatching { clock.copy(width = Float.NaN).validated() }.isFailure)
+        assertEquals(1f, clock.resized(3f).validated().width, 0f)
+        assertEquals(0.08f, clock.resized(0.01f).validated().height, 0f)
+        assertFalse(GeelyHudProjection.threeFingerEnabled(activity))
+        GeelyHudProjection.setThreeFingerEnabled(activity, true)
+        assertTrue(GeelyHudProjection.threeFingerEnabled(activity))
     }
 }

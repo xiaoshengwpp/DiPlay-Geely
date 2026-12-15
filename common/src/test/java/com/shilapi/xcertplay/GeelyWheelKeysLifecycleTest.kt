@@ -71,15 +71,29 @@ class GeelyWheelKeysLifecycleTest {
         val names = listOf("PRODUCT", "MODEL", "MANUFACTURER")
         val before = names.associateWith { Build::class.java.getField(it).get(null) }
         try {
-            ReflectionHelpers.setStaticField(Build::class.java, "PRODUCT", "geely_fx11")
-            ReflectionHelpers.setStaticField(Build::class.java, "MODEL", "CS11_A4")
+            ReflectionHelpers.setStaticField(Build::class.java, "PRODUCT", "geely_kx11")
+            ReflectionHelpers.setStaticField(Build::class.java, "MODEL", "KX11_A3")
             ReflectionHelpers.setStaticField(Build::class.java, "MANUFACTURER", "DesaySV")
-            GeelyInputSettings.setManualEnabled(context, false)
+            context.getSharedPreferences("diplay_geely_input", 0).edit().clear().apply()
             GeelyWheelKeys.start(context, owner())
             idle()
             assertEquals(1, context.connections.size)
         } finally {
             before.forEach { (name, value) -> ReflectionHelpers.setStaticField(Build::class.java, name, value) }
+        }
+    }
+
+    @Test fun kx11DefaultsOnButRespectsAnExplicitOff() {
+        val old = Build.MODEL
+        try {
+            ReflectionHelpers.setStaticField(Build::class.java, "MODEL", "KX11_A3")
+            context.getSharedPreferences("diplay_geely_input", 0).edit().clear().apply()
+            assertTrue(GeelySteeringKeyCodes.enabledByDefault())
+            assertTrue(GeelyInputSettings.enabled(context))
+            GeelyInputSettings.setManualEnabled(context, false)
+            assertFalse(GeelyInputSettings.enabled(context))
+        } finally {
+            ReflectionHelpers.setStaticField(Build::class.java, "MODEL", old)
         }
     }
 
@@ -362,6 +376,98 @@ class GeelyWheelKeysLifecycleTest {
         verify(controller).requestSiri(any(), any())
     }
 
+    @Test fun activePhoneInterceptsOnceAndReleasesOnlyAcceptedKeysOnEndAndDetach() {
+        val controller = attach()
+        `when`(controller.activeAirPlaySessionToken()).thenReturn(null)
+        val vendor = VendorInput().apply { refused = GeelyWheelKeyCodes.KEY_PREVIOUS }
+        context.connections.single().onServiceConnected(component, vendor)
+        idle()
+        assertTrue(vendor.intercepted.isEmpty())
+        `when`(controller.activeAirPlaySessionToken()).thenReturn(Any())
+        repeat(2) { GeelyWheelKeys.sessionChanged() }
+        idle()
+        assertEquals(GeelyWheelKeyCodes.ALL.toList(), vendor.intercepted)
+        val listener = vendor.registrations.single()
+        listener.onKeyCodeEvent(GeelyWheelKeyCodes.KEY_SEEK_NEXT, 0, 0)
+        listener.onShortClick(GeelyWheelKeyCodes.KEY_SEEK_NEXT, 0)
+        idle()
+        verify(controller, times(1)).sendMediaButton(eq(CarPlayMediaButton.NEXT), any(), any())
+        `when`(controller.activeAirPlaySessionToken()).thenReturn(null)
+        GeelyWheelKeys.sessionChanged()
+        idle()
+        val accepted = vendor.intercepted.filterNot { it == vendor.refused }
+        assertEquals(accepted, vendor.released)
+        `when`(controller.activeAirPlaySessionToken()).thenReturn(Any())
+        GeelyWheelKeys.sessionChanged()
+        idle()
+        CarPlayMediaKeys.detach(controller)
+        idle()
+        assertEquals(accepted + accepted, vendor.released)
+    }
+
+    @Test fun steeringReportRetainsOnlyTheTwentyMostRecentSanitizedDecisions() {
+        attach()
+        val vendor = VendorInput()
+        context.connections.single().onServiceConnected(component, vendor)
+        idle()
+        val listener = vendor.registrations.single()
+        val code = GeelyWheelKeyCodes.KEY_NEXT
+        repeat(21) { listener.onDoubleClick(code, 987654321) }
+        listener.onKeyCodeEvent(code, 0, 987654321)
+        listener.onShortClick(code, 987654321)
+        idle()
+        val summary = GeelyWheelKeys.recentEventsSummary()
+        assertEquals(
+            List(18) { "key=$code gesture=DOUBLE outcome=IGNORED" } + listOf(
+                "key=$code gesture=DOWN outcome=ACCEPTED",
+                "key=$code gesture=SHORT outcome=DUPLICATE",
+            ),
+            summary.lines(),
+        )
+        val report = GeelyCapabilityDiagnostics.report(context)
+        assertTrue(report.contains(summary))
+        assertFalse(report.contains("987654321"))
+        assertFalse(report.contains("cluster hardware profile"))
+        assertFalse(report.contains("upstream", ignoreCase = true))
+        assertFalse(report.contains("BYD"))
+        assertEquals(1, context.connections.size)
+    }
+
+    @Test fun passiveLearningWithoutAPhonePersistsCustomKeysAndDetachesCleanly() {
+        val events = mutableListOf<GeelySteeringKeyEvent>()
+        val observer: (GeelySteeringKeyEvent) -> Unit = { events += it }
+        val key = 210009
+        try {
+            GeelyWheelKeys.observe(context, observer)
+            idle()
+            val vendor = VendorInput()
+            context.connections.single().onServiceConnected(component, vendor)
+            idle()
+            val listener = vendor.registrations.single()
+            listener.onKeyCodeEvent(key, 0, 0)
+            idle()
+            assertEquals(key, events.single().keyCode)
+            assertTrue(vendor.intercepted.isEmpty())
+            SteeringProfiles.bind(context, key, SteeringAction.PREVIOUS)
+            GeelyWheelKeys.removeObserver(observer)
+            listener.onShortClick(key, 0)
+            idle()
+            assertEquals(1, events.size)
+            assertEquals(vendor.registrations, vendor.unregistered)
+            val controller = attach()
+            val live = VendorInput()
+            context.connections.last().onServiceConnected(component, live)
+            idle()
+            assertTrue(key in live.intercepted)
+            live.registrations.single().onShortClick(key, 0)
+            idle()
+            verify(controller).sendMediaButton(eq(CarPlayMediaButton.PREVIOUS), any(), any())
+        } finally {
+            GeelyWheelKeys.removeObserver(observer)
+            SteeringProfiles.reset(context)
+        }
+    }
+
     @Test fun avrCpRegistersOnlyVoiceAndChangingAudioPreferenceCannotDoubleFire() {
         AirPlayPersistence.saveCarBluetoothAudio(context, true)
         val controller = attach()
@@ -369,6 +475,7 @@ class GeelyWheelKeysLifecycleTest {
         context.connections.single().onServiceConnected(component, vendor)
         idle()
         assertArrayEquals(GeelyWheelKeyCodes.SIRI_ONLY, vendor.codes.single())
+        assertTrue(vendor.intercepted.isEmpty())
         val listener = vendor.registrations.single()
         listener.onShortClick(GeelyWheelKeyCodes.KEY_NEXT, 0)
         listener.onLongPressTriggered(GeelyWheelKeyCodes.KEY_VOICE_ASSIST, 0)
@@ -431,8 +538,14 @@ class GeelyWheelKeysLifecycleTest {
         var registrationFailure = false
         var registrationDenied = false
         var onRegister: () -> Unit = {}
-        override fun interceptKeyCode(keyCode: Int, packageName: String?): Boolean = error("must not intercept")
-        override fun releaseKeyCode(keyCode: Int, packageName: String?): Boolean = error("must not intercept")
+        val intercepted = mutableListOf<Int>()
+        val released = mutableListOf<Int>()
+        var refused: Int? = null
+        override fun interceptKeyCode(keyCode: Int, packageName: String?): Boolean {
+            intercepted += keyCode
+            return keyCode != refused
+        }
+        override fun releaseKeyCode(keyCode: Int, packageName: String?): Boolean = released.add(keyCode)
         override fun registerListener(listener: IInputListener, packageName: String?, keyCodes: IntArray) {
             registrations += listener
             codes += keyCodes

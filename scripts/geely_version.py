@@ -43,7 +43,7 @@ def parse_version(text):
     version_code = code * REVISION_RADIX + revision
     if version_code > MAX_VERSION_CODE:
         raise ValueError("Geely versionCode exceeds the 2100000000 limit; review the versioning policy")
-    version_name = f"{name}-geely.{revision}"
+    version_name = f"{name}.{revision}"
     return {
         "upstreamVersionName": name,
         "upstreamVersionCode": code,

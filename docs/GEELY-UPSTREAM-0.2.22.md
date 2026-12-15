@@ -1,4 +1,4 @@
-# DiPlay 星越 L 0.2.22-geely.1
+# DiPlay-Geely 0.2.22-geely.1
 
 星越 L 版基于 [DiPlay 0.2.22](https://github.com/shihabal3amri/DiPlay/tree/v0.2.22)，保留有线与无线连接、音乐播放、导航播报和语音通话等功能的设计。吉利版针对中控屏的画面比例、触控位置和方向盘按键单独适配。
 

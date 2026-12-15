@@ -32,6 +32,18 @@ class ManualHotspotMobileDataTest {
         }
     }
 
+    @Test fun a3DoesNotMistakeAVpnOrAnotherModelsPreferredVlanForTheCarHotspot() {
+        org.robolectric.shadows.ShadowBuild.setModel("KX11_A3")
+        val tunnel = iface("tun0", 11, "10.0.0.1")
+        val vlan = iface("eth0.5", 12, "192.168.5.1")
+        val other = iface("eth0.3", 13, "192.168.3.1")
+        assertEquals(emptySet<String>(), apInterfaces(emptySet(), listOf(tunnel)))
+        assertEquals(setOf("eth0.5"), apInterfaces(emptySet(), listOf(tunnel, vlan)))
+        assertEquals(emptySet<String>(), apInterfaces(emptySet(), listOf(other, vlan)))
+        assertEquals(setOf("wlan0"), apInterfaces(setOf("wlan0"), listOf(wlan0, vlan)))
+        assertNull(apInterfaces(null, listOf(vlan)))
+    }
+
     @Test fun aVlanStillWinsOverMobileData() {
         val vlan = iface("eth0.5", 12, "192.168.5.1")
         val ap = apInterfaces(emptySet(), listOf(rmnetData0, rRmnetData4, ccmni0, vlan))

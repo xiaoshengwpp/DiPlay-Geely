@@ -93,6 +93,12 @@ internal object CarPlayMediaKeys {
         next.matchingArtworkSnapshot(retained.artworkTransferId)?.let { onArtworkChanged(next, it.id, it.bytes) }
     }
 
+    @Synchronized
+    fun refreshWheelKeys() {
+        val context = appContext ?: return
+        controller?.let { GeelyWheelKeys.start(context, it) }
+    }
+
     /** Ends key handling for [expected]; a newer controller's state is left alone. */
     @Synchronized
     fun detach(expected: CarPlayController?) {

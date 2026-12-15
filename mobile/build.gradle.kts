@@ -20,6 +20,10 @@ android {
         version = release(37)
     }
 
+    androidResources {
+        localeFilters += listOf("zh-rCN", "en")
+    }
+
     defaultConfig {
         applicationId = "io.github.xiaoshengwpp.diplay.geely"
         minSdk = 25
@@ -47,8 +51,8 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".hudtest"
-            versionNameSuffix = "-hud-test"
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
         }
         release {
             optimization {

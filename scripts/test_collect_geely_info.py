@@ -76,6 +76,7 @@ class CollectorTest(unittest.TestCase):
 
     def test_minimal_check_only_reads_target_and_writes_no_files(self):
         text = self.run_collector("--check", "--serial", CAR, DEVICES="phone\tdevice\n" + CAR + "\tdevice")
+        self.assertIn("DiPlay-Geely（2025 款吉利星越 L） 安装前检查", text)
         self.assertIn("版本与已记录", text)
         self.assertIn("系统版本满足", text)
         self.assertIn("架构匹配", text)
@@ -97,6 +98,12 @@ class CollectorTest(unittest.TestCase):
         text = self.run_collector("--check", INCREMENTAL=BUILD + "_other", MODEL="QTI KX11_A2")
         self.assertIn("具体版本待确认", text)
         self.assertNotIn("版本与已记录", text)
+
+    def test_a3_model_and_conflicting_a2_are_distinguished(self):
+        self.assertIn("KX11-A3", self.run_collector("--check", MODEL="KX11_A3", INCREMENTAL=""))
+        other = self.run_collector("--check", MODEL="KX11_A2", INCREMENTAL=BUILD)
+        self.assertIn("与目标 A3 不同", other)
+        self.assertNotIn("版本与已记录", other)
 
     def test_unidentified_automatic_target_stops_before_package_lookup(self):
         self.run_collector("--check", MODEL="Phone", INCREMENTAL="", status=1)

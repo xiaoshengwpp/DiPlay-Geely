@@ -15,7 +15,7 @@ internal object GeelyClusterDisplay {
 
     fun activeDisplay(context: Context): Display? =
         GeelyClusterCapability.activeDisplay(context)
-            ?.takeUnless { it.displayId == GeelyHudSelection.selectedDisplayId() }
+            ?.takeUnless { it.displayId == GeelyHudProjection.selectedDisplay(context)?.id }
 
     /**
      * A full-panel 1920x720 stream. The cluster keeps its own readouts outside

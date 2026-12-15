@@ -16,10 +16,19 @@
     <!-- Optional, owner-enabled Usage Access for the verified DiLink 5.1 cluster profile. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <!-- The centre card also follows whichever launcher is the default home. -->
+    <uses-permission android:name="android.permission.CAR_CONTROL" />
+    <uses-permission android:name="android.car.permission.CAR_TIRES" />
+    <uses-permission android:name="geely.oneos.permission.SERVICE" />
     <queries>
         <!-- Read-only discovery before an explicitly gated input-service binding. -->
         <package android:name="com.geely.inputservice" />
-        <package android:name="com.byd.carsettings" />
+        <package android:name="com.geely.settings" />
+        <package android:name="com.geely.service.oneosapi" />
+        <package android:name="com.ecarx.car" />
+        <package android:name="com.ecarx.sdk.openapi" />
+        <package android:name="com.autolink.carplay" />
+        <package android:name="com.autolink.carplay.app" />
+        <package android:name="com.simplerbit.autoservice" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
@@ -193,6 +202,12 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/usb_auto_confirm_service_config" />
         </service>
+        <activity android:name="com.shilapi.xcertplay.GeelyProjectionEditorActivity" android:exported="false"
+            android:resizeableActivity="true" android:theme="@style/Theme.Xcertplay" />
+        <activity android:name="com.shilapi.xcertplay.VehicleMapProjectionActivity" android:exported="false"
+            android:resizeableActivity="true" android:theme="@style/Theme.Xcertplay" />
+        <activity android:name="com.shilapi.xcertplay.SteeringControlsActivity" android:exported="false"
+            android:resizeableActivity="true" android:theme="@style/Theme.Xcertplay" />
     </application>
 
 </manifest>

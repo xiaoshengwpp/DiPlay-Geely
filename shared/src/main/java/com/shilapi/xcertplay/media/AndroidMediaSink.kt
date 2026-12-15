@@ -23,7 +23,7 @@ import com.shilapi.xcertplay.telecom.PhoneAudioRoute
 import com.shilapi.xcertplay.airplay.MicrophoneConfig
 import com.shilapi.xcertplay.airplay.VideoCodec
 import com.shilapi.xcertplay.airplay.toHexString
-import com.shilapi.xcertplay.compat.AudioFocusRequestCompat
+import com.shilapi.xcertplay.vehicle.GeelyFactoryCarPlay
 import com.shilapi.xcertplay.hud.BydBluetoothSuspend
 import java.io.Closeable
 import java.nio.ByteBuffer
@@ -38,141 +38,6 @@ import java.util.concurrent.TimeUnit
 /** AudioTrack's attributes getter is only available from Android 10. */
 internal fun audioTrackAttributesForFocus(track: AudioTrack, configured: AudioAttributes): AudioAttributes =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) track.audioAttributes else configured
-
-/** Owns one focus request for all eligible tracks in a CarPlay sink. */
-internal class AudioFocusCoordinator(
-    context: Context?,
-    private val enabled: Boolean,
-    private val muteMediaOnTransientLoss: Boolean = true,
-    private val report: (String) -> Unit = {},
-) {
-    private data class Entry(val channel: AudioChannel, val attributes: AudioAttributes, var appliedVolume: Float = FULL_VOLUME)
-
-    private val manager = context?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-    private val active = LinkedHashMap<AudioTrack, Entry>()
-    private var request: AudioFocusRequestCompat? = null
-    private var requestedChannel: AudioChannel? = null
-    private var mediaVolume = FULL_VOLUME
-    private var closed = false
-    private var focusGeneration = 0L
-    private var currentListener = listenerFor(focusGeneration)
-    internal val listener: AudioManager.OnAudioFocusChangeListener get() = currentListener
-
-    private fun listenerFor(generation: Long) = AudioManager.OnAudioFocusChangeListener { change ->
-        synchronized(this) {
-            // Android may have queued callbacks before a request was abandoned or replaced.
-            if (generation != focusGeneration || request == null || active.isEmpty()) {
-                // Dropping this silently hides the one window that matters: between a telephony
-                // track closing and media reopening, a head unit that keeps focus looks like
-                // nothing at all. Say the callback arrived and why it was not acted on.
-                runCatching {
-                    report("Audio: focus change=$change dropped" +
-                        " stale=${generation != focusGeneration} noRequest=${request == null}" +
-                        " activeTracks=${active.size}")
-                }
-                return@synchronized
-            }
-            runCatching { report("Audio: focus change=$change activeTracks=${active.size}") }
-            when (change) {
-                // A navigation duck can lower music, but must not lift a transient mute.
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> setMediaVolume(minOf(mediaVolume, DUCKED_VOLUME))
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                    if (muteMediaOnTransientLoss) {
-                        // This reports a temporary Android focus owner, not a confirmed call.
-                        Log.i(TAG, "Audio: muting media during transient focus loss")
-                        setMediaVolume(0f)
-                    }
-                }
-                AudioManager.AUDIOFOCUS_GAIN -> setMediaVolume(FULL_VOLUME)
-                // Keep CarPlay audio running on permanent loss. Some head units
-                // do not send a later gain callback after taking focus back.
-            }
-        }
-    }
-
-    @Synchronized
-    fun acquire(track: AudioTrack, channel: AudioChannel, attributes: AudioAttributes) {
-        if (closed || !enabled || manager == null || channel == AudioChannel.NAVIGATION) return
-        active[track] = Entry(channel, attributes)
-        refreshRequest()
-        applyMediaVolume(track, active.getValue(track))
-    }
-
-    @Synchronized
-    fun release(track: AudioTrack) {
-        if (active.remove(track) != null) refreshRequest()
-    }
-
-    fun onExternalFocusChange(change: Int) {
-        val current = synchronized(this) { currentListener }
-        current.onAudioFocusChange(change)
-    }
-
-    @Synchronized
-    fun close() {
-        if (closed) return
-        closed = true
-        active.clear()
-        refreshRequest()
-    }
-
-    private fun refreshRequest() {
-        val primary = active.values.maxByOrNull { it.channel.focusPriority() }
-        if (primary == null) {
-            focusGeneration += 1
-            val abandoned = request
-            request = null
-            requestedChannel = null
-            mediaVolume = FULL_VOLUME
-            manager?.let { abandoned?.abandon(it) }
-            return
-        }
-        if (request != null && requestedChannel == primary.channel) return
-        focusGeneration += 1
-        manager?.let { request?.abandon(it) }
-        val gain = when (primary.channel) {
-            AudioChannel.MEDIA -> AudioManager.AUDIOFOCUS_GAIN
-            AudioChannel.PHONE -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
-            AudioChannel.ASSISTANT -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
-            AudioChannel.NAVIGATION -> return
-        }
-        currentListener = listenerFor(focusGeneration)
-        val next = AudioFocusRequestCompat(gain, primary.attributes, currentListener, Handler(Looper.getMainLooper()))
-        request = next
-        requestedChannel = primary.channel
-        val result = manager?.let(next::request)
-        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) setMediaVolume(FULL_VOLUME)
-        val line = "Audio: focus requested channel=${primary.channel} gain=$gain granted=$result activeTracks=${active.size}"
-        Log.i(TAG, line)
-        runCatching { report(line) }
-    }
-
-    private fun setMediaVolume(volume: Float) {
-        mediaVolume = volume
-        active.forEach { (track, entry) -> applyMediaVolume(track, entry) }
-    }
-
-    private fun applyMediaVolume(track: AudioTrack, entry: Entry) {
-        // Telephony and assistant speech remain audible, and navigation never enters this map.
-        // This changes only the renderer's relative gain, never Android's user stream volume.
-        if (entry.channel != AudioChannel.MEDIA || entry.appliedVolume == mediaVolume) return
-        val applied = runCatching { track.setStereoVolume(mediaVolume, mediaVolume) == AudioTrack.SUCCESS }.getOrDefault(false)
-        if (applied) entry.appliedVolume = mediaVolume
-    }
-
-    private fun AudioChannel.focusPriority(): Int = when (this) {
-        AudioChannel.MEDIA -> 3
-        AudioChannel.PHONE -> 2
-        AudioChannel.ASSISTANT -> 1
-        AudioChannel.NAVIGATION -> 0
-    }
-
-    private companion object {
-        const val TAG = "DiPlay-AudioFocus"
-        const val FULL_VOLUME = 1f
-        const val DUCKED_VOLUME = 0.2f
-    }
-}
 
 /**
  * Android rendering backend for the CarPlay media engine. Video frames are
@@ -222,6 +87,9 @@ class AndroidMediaSink(
     private val mtkDecoderTuningEnabled: Boolean = false,
     /** Opt-in (#946): navigation prompts request duckable focus while the iPhone ducks audio. Needs [audioFocusEnabled]. */
     navigationPromptAudioFocus: Boolean = false,
+    private val factoryAudio: GeelyFactoryCarPlay? = null,
+    private val wirelessAudio: Boolean = false,
+    private val audioOutputRoutes: AudioOutputRoutes = AudioOutputRoutes(),
 ) : MediaSink {
     // Each downlink publishes its own reference; a mic must match that stream and sample rate.
     private val callEchoReferences = ConcurrentHashMap<AudioStreamId, EchoReference>()
@@ -233,6 +101,7 @@ class AndroidMediaSink(
         audioFocusEnabled,
         audioFocusAutoYield,
         onAudioDiagnostic,
+        factoryRouting = factoryAudio != null,
     )
 
     private val navigationPromptFocus = NavigationPromptFocus(
@@ -573,6 +442,7 @@ class AndroidMediaSink(
             val uplink = microphoneUplinks.computeIfAbsent(id) {
                 MicrophoneUplink(config, onAudioDiagnostic,
                     speakerphoneCall = speakerphoneCall,
+                    factorySource = factoryAudio?.microphoneSource(config.audioType, config.sampleRate, wirelessAudio),
                     siriMicrophoneSource = appContext?.let(SiriMicrophoneSettings::load) ?: SiriMicrophoneSource.AUTO,
                     echoReference = if (config.audioType == TELEPHONY_AUDIO_TYPE) callEchoReferences[id] else null,
                     audioManager = audioManager)
@@ -788,6 +658,7 @@ class AndroidMediaSink(
             echoReference = echoReference,
             voiceFilter = callVoiceFilter && format.audioType == TELEPHONY_AUDIO_TYPE,
         ).also {
+            it.configureRoutes(factoryAudio, audioOutputRoutes, audioManager)
             synchronized(audioModeLock) {
                 synchronized(navigationGainLock) {
                     // Publish the initial gain and registration atomically with Settings updates.
@@ -880,15 +751,19 @@ internal fun videoDecoderAttempts(
     softwareDecoder: String?,
     lowLatencyDecoder: String? = null,
     maximumMtkMode: MtkDecoderMode = MtkDecoderMode.NONE,
+    preferredHardware: String? = null,
 ): List<DecoderAttempt> = buildList {
     if (operatingRate > 0) lowLatencyDecoder?.let { add(DecoderAttempt(it, tuned = true, operatingRate)) }
     lowLatencyDecoder?.let { add(DecoderAttempt(it, tuned = true)) }
     val mtkModes = maximumMtkMode.attempts()
-    if (operatingRate > 0) {
-        mtkModes.forEach { add(DecoderAttempt(null, tuned = true, operatingRate, it)) }
+    // Retain Android's default decoder as a fallback if the advertised hardware fails to start.
+    for (name in listOf(preferredHardware, null).distinct()) {
+        if (operatingRate > 0) {
+            mtkModes.forEach { add(DecoderAttempt(name, tuned = true, operatingRate, it)) }
+        }
+        mtkModes.forEach { add(DecoderAttempt(name, tuned = true, mtkMode = it)) }
+        add(DecoderAttempt(name, tuned = false))
     }
-    mtkModes.forEach { add(DecoderAttempt(null, tuned = true, mtkMode = it)) }
-    add(DecoderAttempt(codecName = null, tuned = false))
     softwareDecoder?.let { add(DecoderAttempt(it, tuned = false)) }
 }
 
@@ -988,6 +863,7 @@ private class VideoDecoder(
     @Volatile private var renderedFrameLogged = false
     // The operating rate still asked for, dropped for this stream once a decoder refuses it; and the rate
     // the current codec was configured with.
+    private val streamFps = operatingRate
     private var operatingRate = operatingRate
     private var configuredRate = 0
     private var maximumMtkMode = if (mtkDecoderTuningEnabled) {
@@ -1248,8 +1124,15 @@ private class VideoDecoder(
         val requestedMtkCodec2 = if (mtkDecoderTuningEnabled && !lowLatencyDecoderRefused) {
             MtkDecoderTuning.codec2LowLatencyDecoderName(mime)
         } else null
-        val requestedLowLatency = requestedMtkCodec2
+        val softwareSelected = preferSoftwareHevcDecoder && mime == MediaFormat.MIMETYPE_VIDEO_HEVC
+        val hardware = if (softwareSelected) emptyList() else VideoDecoderSupport.candidates(mime, width, height, streamFps)
+            .filter(VideoDecoderSupport::isHardware)
+        val matching = hardware.filter { VideoDecoderSupport.supportsRate(it, mime, width, height, streamFps) }
+        val latencyCandidate = requestedMtkCodec2
             ?: if (atOnce && !lowLatencyDecoderRefused) findLowLatencyDecoder(mime) else null
+        val requestedLowLatency = latencyCandidate?.takeIf { name ->
+            !softwareSelected && (matching.isEmpty() || matching.any { it.name == name })
+        }
         val requestedMtkMode = if (mtkDecoderTuningEnabled &&
             MtkDecoderTuning.legacyAcodecDecoderName(mime) != null) maximumMtkMode else MtkDecoderMode.NONE
         var configured: ConfiguredVideoDecoder? = null
@@ -1259,6 +1142,7 @@ private class VideoDecoder(
             softwareDecoderName(mime),
             requestedLowLatency,
             requestedMtkMode,
+            preferredHardware = hardware.firstOrNull()?.name,
         )) {
             configured = tryConfigure(mime, csd, surface, attempt, atOnce)
             if (configured != null) { used = attempt; break }
@@ -1818,6 +1702,17 @@ private class AudioRenderer(
     private val pcmChannels = if (format.channels >= 2) 2 else 1
     private val voiceFilter = if (voiceFilter && format.sampleRate > 0) VoiceFilter(format.sampleRate, pcmChannels) else null
 
+    private var factoryAudio: GeelyFactoryCarPlay? = null
+    private var outputRoutes = AudioOutputRoutes()
+    private var routeManager: AudioManager? = null
+
+    /** Set once before the renderer is published or its worker starts. */
+    fun configureRoutes(factory: GeelyFactoryCarPlay?, routes: AudioOutputRoutes, manager: AudioManager?) {
+        factoryAudio = factory
+        outputRoutes = routes
+        routeManager = manager
+    }
+
     private var trackAttributes: AudioAttributes? = null
     private var mappedChannel: AudioChannel? = null
     private val navigationPlaybackToken = NavigationPlayback.open()
@@ -1830,6 +1725,7 @@ private class AudioRenderer(
     @Volatile private var running = true
     @Volatile private var started = false
     private var codec: MediaCodec? = null
+    private var softwareOpusDecoder: SoftwareOpusDecoder? = null
     @Volatile private var track: AudioTrack? = null
     @Volatile private var navigationAttenuationDb = 0
     private var appliedNavigationAttenuationDb: Int? = null
@@ -2025,8 +1921,14 @@ private class AudioRenderer(
                 }
             }
         } catch (error: Exception) {
-            Log.e(TAG, "audio decoder configuration failed mime=$mime", error)
-            reportFailure(error)
+            if (mime == MediaFormat.MIMETYPE_AUDIO_OPUS) {
+                Log.w(TAG, "platform Opus decoder unavailable; using Concentus", error)
+                softwareOpusDecoder = SoftwareOpusDecoder(format.sampleRate, format.channels)
+                report("Audio: decoder ready audioType=${format.audioType} codec=${format.codec} name=Concentus")
+            } else {
+                Log.e(TAG, "audio decoder configuration failed mime=$mime", error)
+                reportFailure(error)
+            }
             null
         }
     }
@@ -2056,15 +1958,26 @@ private class AudioRenderer(
         val built: AudioTrack
         var routeLabel: String
         diagnosticStage = "track-build"
-        if (streamOverride == 0) {
-            attributes = audioAttributesFor(selection)
-            routeLabel = "usage"
-            built = AudioTrack.Builder()
+        fun buildUsageTrack(): AudioTrack {
+            fun buildTrack() = AudioTrack.Builder()
                 .setAudioAttributes(attributes)
                 .setAudioFormat(pcmFormat(encoding, channelMask))
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .setBufferSizeInBytes(plan.trackBufferBytes)
                 .build()
+            return if (attributes.usage == usageFor(selection.channel)) buildTrack() else LegacyAudioFallback.build(
+                createLegacy = ::buildTrack,
+                isInitialized = { it.state == AudioTrack.STATE_INITIALIZED },
+                release = { it.release() },
+                createFallback = {
+                    attributes = audioAttributesFor(selection, factory = null)
+                    buildTrack()
+                },
+            )
+        }
+        if (streamOverride == 0) {
+            routeLabel = "usage"
+            built = buildUsageTrack()
         } else {
             val streamType = streamOverride
             routeLabel = "streamType=$streamType"
@@ -2081,16 +1994,15 @@ private class AudioRenderer(
                     actualLegacyStreamType = null
                     Log.w(TAG, "streamType=$streamType rejected by this ROM; falling back to usage-based track")
                     attributes = audioAttributesFor(selection)
-                    AudioTrack.Builder()
-                        .setAudioAttributes(attributes)
-                        .setAudioFormat(pcmFormat(encoding, channelMask))
-                        .setTransferMode(AudioTrack.MODE_STREAM)
-                        .setBufferSizeInBytes(plan.trackBufferBytes)
-                        .build()
+                    buildUsageTrack()
                 },
             )
         }
         track = built
+        outputRoutes.device(selection.channel)?.let { preference ->
+            // Missing, ambiguous or rejected devices leave Android's default route in place.
+            runCatching { preference.resolve(routeManager)?.let { built.setPreferredDevice(it) } }
+        }
         if (mappedChannel == AudioChannel.PHONE) {
             val listener = AudioRouting.OnRoutingChangedListener { routing -> checkCallRoute(routing) }
             if (runCatching { built.addOnRoutingChangedListener(listener, Handler(Looper.getMainLooper())) }.isSuccess) {
@@ -2142,7 +2054,8 @@ private class AudioRenderer(
 
     /** 0 uses usage-based routing; 1–20 attempt legacy stream types supported by the head unit. */
     private fun channelOverride(selection: AudioChannelSelection): Int =
-        AudioChannelMapper.outputStreamOverride(selection, advancedAudioChannelMapping, mediaChannel, navigationChannel)
+        AudioChannelMapper.outputStreamOverride(selection, advancedAudioChannelMapping || factoryAudio != null,
+            mediaChannel, navigationChannel)
 
     fun setNavigationAttenuationDb(db: Int) {
         // The Settings callback must never wait for release(), which may be blocked in
@@ -2191,11 +2104,20 @@ private class AudioRenderer(
         return if (speakerphoneCall) AudioChannelMapper.playCallOnSpeaker(selection) else selection
     }
 
-    private fun audioAttributesFor(selection: AudioChannelSelection): AudioAttributes =
-        AudioAttributes.Builder()
-            .setUsage(usageFor(selection.channel))
-            .setContentType(contentTypeFor(selection.contentType))
-            .build()
+    private fun audioAttributesFor(selection: AudioChannelSelection, factory: GeelyFactoryCarPlay? = factoryAudio): AudioAttributes {
+        val fallback = usageFor(selection.channel)
+        val kind = when (selection.channel) {
+            AudioChannel.MEDIA -> "MEDIA"
+            AudioChannel.NAVIGATION -> "GUIDANCE"
+            AudioChannel.PHONE -> "PHONE"
+            AudioChannel.ASSISTANT -> "SIRI"
+        }
+        fun build(usage: Int) = AudioAttributes.Builder().setUsage(usage)
+            .setContentType(contentTypeFor(selection.contentType)).build()
+        val usage = factory?.audioUsage(kind, fallback) ?: fallback
+        if (usage != fallback) runCatching { build(usage) }.getOrNull()?.takeIf { it.usage == usage }?.let { return it }
+        return build(fallback)
+    }
 
     /**
      * Shares a sink-level focus request across all active non-navigation renderers.
@@ -2325,7 +2247,19 @@ private class AudioRenderer(
                     }
                     return
                 }
-                feedCodec(accessUnit, timestampUs)
+                val software = softwareOpusDecoder ?: return feedCodec(accessUnit, timestampUs)
+                val decodedBytes = try {
+                    software.decode(accessUnit)
+                } catch (error: Throwable) {
+                    // Concentus may signal malformed input with an assertion rather than an exception.
+                    if (error !is Exception && error !is AssertionError) throw error
+                    inputDropped++
+                    if (inputDropped <= 3) Log.w(TAG, "software Opus decode failed", error)
+                    return
+                }
+                inputQueued++
+                outputBuffers++
+                if (decodedBytes > 0) writePcm(software.pcm, 0, decodedBytes)
             }
         }
     }
@@ -2704,6 +2638,7 @@ private class AudioRenderer(
         abandonAudioFocus()
         val codec = codec
         this.codec = null
+        softwareOpusDecoder = null
         if (codec != null) {
             try {
                 codec.stop()

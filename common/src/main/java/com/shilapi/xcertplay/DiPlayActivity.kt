@@ -2,7 +2,7 @@
 // UI copy and visual language adapted from DiAuto. See docs/THIRD_PARTY_NOTICES.md.
 package com.shilapi.xcertplay
 
-import com.shilapi.xcertplay.display.GeelyClusterCapability
+import com.shilapi.xcertplay.media.AudioOutputDevice
 import com.shilapi.xcertplay.hud.GeelyVendorPolicy
 
 import android.Manifest
@@ -125,6 +125,8 @@ internal enum class SettingsSection {
     EXPERIMENTAL_DISPLAY,
     ADVANCED_MEDIA,
     GEELY_CAPABILITIES,
+    GEELY_HUD,
+    GEELY_VEHICLE_MAP,
     AMBIENT_LIGHTING,
     CAR_BUTTON,
     AUDIO_ROUTING,
@@ -151,10 +153,14 @@ internal object SettingsInformationArchitecture {
         ),
         SettingsCategory.DISPLAY to setOf(SettingsSection.DISPLAY_AND_PERFORMANCE),
         SettingsCategory.AUDIO to setOf(SettingsSection.AUDIO_ROUTING),
-        SettingsCategory.NAVIGATION to setOf(SettingsSection.LOCATION, SettingsSection.BYD_NAVIGATION),
+        SettingsCategory.NAVIGATION to setOf(
+            SettingsSection.LOCATION, SettingsSection.GEELY_HUD, SettingsSection.GEELY_VEHICLE_MAP,
+            SettingsSection.BYD_NAVIGATION,
+        ),
         SettingsCategory.VEHICLE to setOf(
             SettingsSection.CARPLAY_CONTROLS,
             SettingsSection.WHEEL_KEYS,
+            SettingsSection.GEELY_CAPABILITIES,
             SettingsSection.CAR_BUTTON,
         ),
         SettingsCategory.DIAGNOSTICS to setOf(SettingsSection.DIAGNOSTICS),
@@ -163,7 +169,6 @@ internal object SettingsInformationArchitecture {
             SettingsSection.LAUNCHER_BUBBLE,
             SettingsSection.EXPERIMENTAL_DISPLAY,
             SettingsSection.ADVANCED_MEDIA,
-            SettingsSection.GEELY_CAPABILITIES,
             SettingsSection.NAVIGATION_WHEEL,
             SettingsSection.AMBIENT_LIGHTING,
         ),
@@ -189,7 +194,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         com.shilapi.xcertplay.hud.BydCarMusicRhythm::checkSupport
     private var settingsCategory = SettingsCategory.OVERVIEW
     private var connectionSettingsReturnCategory: SettingsCategory? = null
-    private var setupStep = SetupGuide.STEP_CAR
+    private var setupStep = SetupGuide.STEP_CONNECTION
     private var setupFromSettings = false
     private var settingsSectionFilter: Set<SettingsSection>? = null
     private var clusterSafeAreaDialog: Dialog? = null
@@ -338,6 +343,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             permissionHelp(getString(R.string.location), getString(R.string.allow_precise_location_for_diplay_in_the_head_unit_s_app_p))
         }
     }
+    private val vehicleMapEditor = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (it.resultCode == RESULT_OK) markReconnectNeeded()
+    }
     private val iconPicker = registerForActivityResult(ActivityResultContracts.GetContent(), ::cropIcon)
     private val iconDocumentPicker = registerForActivityResult(ActivityResultContracts.OpenDocument(), ::cropIcon)
     private fun cropIcon(uri: Uri?) {
@@ -404,10 +412,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             }
         }
         applyWindowAppearance()
-        setupError = runCatching { DiPlayBootstrap.ensure(this, AirPlayPersistence.loadMfiTarget(this)) }.exceptionOrNull()?.let {
-            android.util.Log.e("DiPlaySetup", "CarPlay authentication could not be loaded", it)
-            getString(R.string.setup_error_auth)
-        }
+        refreshAuthentication(AirPlayPersistence.loadMfiTarget(this))
         pendingCarHotspotSetup = savedInstanceState?.getBoolean("pending_car_hotspot") ?: false
         bydVehicleAdvancedExpanded = savedInstanceState?.getBoolean("byd_vehicle_advanced") ?: false
         settingsCategory = savedInstanceState?.getString("settings_category")
@@ -415,7 +420,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             ?: SettingsCategory.OVERVIEW
         connectionSettingsReturnCategory = savedInstanceState?.getString("connection_settings_return_category")
             ?.let { runCatching { SettingsCategory.valueOf(it) }.getOrNull() }
-        setupStep = savedInstanceState?.getInt("setup_step") ?: SetupGuide.STEP_CAR
+        setupStep = savedInstanceState?.getInt("setup_step")
+            ?.coerceIn(SetupGuide.STEP_CONNECTION, SetupGuide.STEP_DONE) ?: SetupGuide.STEP_CONNECTION
         setupFromSettings = savedInstanceState?.getBoolean("setup_from_settings") ?: false
         page = savedInstanceState?.getString("page") ?: requestedPage(intent)
             ?: if (setupError == null && SetupGuide.shouldOpenOnLaunch(SetupGuide.seen(this),
@@ -517,6 +523,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     override fun onStop() {
+        vehicleDialog?.dismiss()
         if (page == "backup") {
             stopBackupServer()
             page = "settings"
@@ -532,8 +539,21 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
     }
 
+    private var checkedMfiTarget: MfiTarget? = null
+
+    private fun refreshAuthentication(target: MfiTarget) {
+        checkedMfiTarget = target
+        setupError = runCatching { DiPlayBootstrap.ensure(this, target) }.exceptionOrNull()?.let {
+            android.util.Log.e("DiPlaySetup", "CarPlay authentication could not be loaded", it)
+            getString(R.string.setup_error_auth)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        // The in-session menu can change the target while this screen is paused.
+        val target = AirPlayPersistence.loadMfiTarget(this)
+        if (target != checkedMfiTarget) refreshAuthentication(target)
         WheelKeyService.restoreIfNeeded(this)
         applyFullscreenMode()
         // Returning from another activity can bring the head unit's own density back.
@@ -826,7 +846,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 page = "settings"
                 settingsCategory = backupOpenedFrom
             }
-            page == "setup" && setupStep > SetupGuide.STEP_CAR -> setupStep--
+            page == "setup" && setupStep > SetupGuide.STEP_CONNECTION -> setupStep--
             page == "setup" -> {
                 closeSetupGuide()
                 return
@@ -1381,12 +1401,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private fun navigationSettings(content: LinearLayout) {
         settingsPageTitle(content, getString(R.string.settings_navigation), getString(R.string.settings_navigation_summary))
         renderSections(content, SettingsInformationArchitecture.sectionsByCategory.getValue(SettingsCategory.NAVIGATION))
-        // The BYD card is hidden without its receiver; say so instead of leaving a gap.
-        if (!BydOutputSettings.available(this)) {
-            content.addView(label(getString(R.string.settings_byd_navigation_unavailable), 15, MUTED).apply {
-                setPadding(dp(4), 0, dp(4), dp(SETTINGS_BLOCK_GAP_DP))
-            })
-        }
     }
 
     private fun vehicleSettings(content: LinearLayout) {
@@ -1692,10 +1706,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun advancedVehicleDataSettings(content: LinearLayout) {
-        if (!GeelyVendorPolicy.bydAdb) {
-            content.addView(label(getString(R.string.byd_integration_disabled_geely), 15, MUTED))
-            return
-        }
+        if (!GeelyVendorPolicy.bydAdb) return
         section(content, getString(R.string.settings_vehicle), R.drawable.ic_dp_dashboard) { card ->
             card.addView(button(getString(if (bydVehicleAdvancedExpanded)
                 R.string.hide_advanced_vehicle_data else R.string.advanced_vehicle_data), false) {
@@ -1726,39 +1737,78 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         filteredSection(content, SettingsSection.GEELY_CAPABILITIES,
             getString(R.string.settings_geely_capabilities), R.drawable.ic_dp_controls) { card ->
             toggle(card, getString(R.string.settings_geely_input), getString(R.string.settings_geely_input_description),
-                GeelyInputSettings.manualEnabled(this)) {
+                GeelyInputSettings.enabled(this)) {
                 GeelyInputSettings.setManualEnabled(this, it)
-                markReconnectNeeded()
             }
-            if (GeelyClusterCapability.display(this) != null || GeelyClusterCapability.optedIn(this)) {
-                toggle(card, getString(R.string.settings_geely_cluster_projection),
-                    getString(R.string.settings_geely_cluster_projection_description),
-                    GeelyClusterCapability.optedIn(this)) { enabled ->
-                    if (GeelyClusterCapability.setOptedIn(this, enabled)) markReconnectNeeded()
-                    else render()
-                }
+            val steering = button(getString(R.string.settings_steering_controls), false) {
+                startActivity(Intent(this, SteeringControlsActivity::class.java))
             }
-            val sources = com.shilapi.xcertplay.media.SiriMicrophoneSource.entries
-            choice(card, getString(R.string.settings_geely_siri_source), listOf(
-                getString(R.string.settings_geely_auto), getString(R.string.settings_geely_standard),
-                getString(R.string.settings_geely_compatible)),
-                sources.indexOf(com.shilapi.xcertplay.media.SiriMicrophoneSettings.load(this)), reconnects = false, growForText = true) {
-                com.shilapi.xcertplay.media.SiriMicrophoneSettings.save(this, sources[it])
+            card.addView(steering, growingChoiceParams(steering, SETTINGS_CONTROL_GAP_DP))
+            val readings = button(getString(R.string.settings_kx11_readings), false) {
+                showVehicleReadings()
             }
-            card.addView(label(getString(R.string.settings_geely_siri_description), 14, MUTED))
-            val displays = GeelyDisplayCapabilities.read(this).displays.filter { it.eligibleForManualHud }
-            val selected = GeelyHudSelection.selectedDisplayId()
-            val options = listOf(getString(R.string.settings_geely_hud_off)) + displays.map {
-                "${it.displayId}: ${it.name} (${it.width} × ${it.height})"
+            card.addView(readings, growingChoiceParams(readings, SETTINGS_CONTROL_GAP_DP))
+        }
+        filteredSection(content, SettingsSection.GEELY_HUD,
+            getString(R.string.settings_geely_hud_display), R.drawable.ic_dp_navigation) { card ->
+            toggle(
+                card,
+                getString(R.string.geely_hud_navigation),
+                getString(R.string.geely_hud_navigation_description),
+                AirPlayPersistence.loadGeelyHudEnabled(this),
+            ) { GeelyHudProjection.setEnabled(this, it) }
+            val hudDisplays = GeelyHudProjection.availableDisplays(this)
+            if (hudDisplays.isEmpty()) {
+                card.addView(
+                    label(getString(R.string.geely_hud_no_projection_display), 14, MUTED).apply {
+                        setPadding(0, 0, 0, dp(SETTINGS_CONTROL_GAP_DP))
+                    },
+                )
+            } else {
+                val savedDisplayId = AirPlayPersistence.loadGeelyHudDisplayId(this)
+                val savedDisplayName = AirPlayPersistence.loadGeelyHudDisplayName(this)
+                val selectedDisplay = if (savedDisplayId < 0 && savedDisplayName == null) null
+                    else GeelyHudProjection.selectedDisplay(this)
+                val selectedDisplayIndex = hudDisplays.indexOfFirst { it == selectedDisplay }
+                val displayOptions = listOf(getString(R.string.settings_geely_hud_off)) +
+                    hudDisplays.map {
+                        getString(
+                            R.string.geely_hud_projection_display,
+                            it.name,
+                            it.width,
+                            it.height,
+                        )
+                    }
+                choice(
+                    card,
+                    getString(R.string.geely_hud_projection_screen),
+                    displayOptions,
+                    selectedDisplayIndex + 1,
+                    reconnects = false,
+                ) { index -> GeelyHudProjection.selectDisplay(this, hudDisplays.getOrNull(index - 1)) }
             }
-            choice(card, getString(R.string.settings_geely_hud_display), options,
-                (displays.indexOfFirst { it.displayId == selected } + 1).coerceAtLeast(0), reconnects = false, growForText = true) {
-                if (it == 0) GeelyHudSelection.clear()
-                else if (!GeelyHudSelection.select(this, displays[it - 1].displayId)) {
-                    toast(getString(R.string.settings_geely_hud_unavailable))
-                }
-            }
-            card.addView(label(getString(R.string.settings_geely_hud_description), 14, MUTED))
+            val hudScales = AirPlayPersistence.geelyHudScalePercents
+            val hudScale = AirPlayPersistence.loadGeelyHudScalePercent(this)
+            choice(
+                card,
+                getString(R.string.geely_hud_content_size),
+                hudScales.map { getString(R.string.geely_hud_content_size_option, it) },
+                hudScales.indexOf(hudScale).coerceAtLeast(0),
+                reconnects = false,
+            ) { index -> GeelyHudProjection.setScale(this, hudScales[index]) }
+            // carlito | Same layout serves the selected HUD or instrument display.
+            card.addView(button(getString(R.string.projection_editor), false) {
+                startActivity(Intent(this, GeelyProjectionEditorActivity::class.java))
+            }, matchButton(SETTINGS_CONTROL_GAP_DP, SETTINGS_CHOICE_MIN_HEIGHT_DP))
+            toggle(card, getString(R.string.projection_three_finger), getString(R.string.projection_three_finger_hint),
+                GeelyHudProjection.threeFingerEnabled(this)) { GeelyHudProjection.setThreeFingerEnabled(this, it) }
+        }
+
+        filteredSection(content, SettingsSection.GEELY_VEHICLE_MAP,
+            getString(R.string.settings_vehicle_map_experimental), R.drawable.ic_dp_navigation) { card ->
+            card.addView(button(getString(R.string.vehicle_map_configure), false) {
+                vehicleMapEditor.launch(Intent(this, VehicleMapProjectionActivity::class.java))
+            }, matchButton(SETTINGS_CONTROL_GAP_DP, SETTINGS_CHOICE_MIN_HEIGHT_DP))
         }
 
         filteredSection(content, SettingsSection.CARPLAY_CONTROLS,
@@ -1793,10 +1843,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 ), mfiTargets.indexOf(storedMfiTarget)) { index ->
                     val target = mfiTargets[index]
                     AirPlayPersistence.saveMfiTarget(this, target)
-                    setupError = runCatching { DiPlayBootstrap.ensure(this, target) }.exceptionOrNull()?.let {
-                        android.util.Log.e("DiPlaySetup", "CarPlay authentication could not be loaded", it)
-                        getString(R.string.setup_error_auth)
-                    }
+                    refreshAuthentication(target)
                 }
                 card.addView(label(getString(R.string.settings_mfi_target_description), 14, MUTED))
             }
@@ -1985,11 +2032,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
         filteredSection(content, SettingsSection.EXPERIMENTAL_DISPLAY,
             getString(R.string.settings_experimental_display), R.drawable.ic_dp_display) { card ->
-            toggle(card, getString(R.string.settings_harman_fullscreen_experimental),
-                getString(R.string.settings_harman_fullscreen_experimental_description),
-                AirPlayPersistence.loadHarmanFullscreen(this)) { enabled ->
-                AirPlayPersistence.saveHarmanFullscreen(this, enabled)
-            }
             toggle(card, getString(R.string.settings_carplay_same_task),
                 getString(R.string.settings_carplay_same_task_description),
                 AirPlayPersistence.loadCarPlaySameTask(this)) { enabled ->
@@ -2120,6 +2162,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             toggle(card, getString(R.string.settings_car_bluetooth_audio), getString(R.string.settings_car_bluetooth_audio_description),
                 AirPlayPersistence.loadCarBluetoothAudio(this)) {
                 AirPlayPersistence.saveCarBluetoothAudio(this, it)
+                GeelyWheelKeys.refresh()
                 reconnectIfRunning()
             }
         }
@@ -2129,6 +2172,17 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             getString(R.string.audio_routing), R.drawable.ic_dp_audio) { card ->
             mediaChannelControl(card)
             navigationChannelControl(card)
+            outputDeviceChoice(card, VehicleAudioRole.MEDIA, R.string.settings_kx11_media)
+            outputDeviceChoice(card, VehicleAudioRole.NAVIGATION, R.string.settings_kx11_guidance)
+            card.addView(label(getString(R.string.settings_kx11_route_hint), 14, MUTED))
+            val sources = com.shilapi.xcertplay.media.SiriMicrophoneSource.entries
+            choice(card, getString(R.string.settings_geely_siri_source), listOf(
+                getString(R.string.settings_geely_auto), getString(R.string.settings_geely_standard),
+                getString(R.string.settings_geely_compatible)),
+                sources.indexOf(com.shilapi.xcertplay.media.SiriMicrophoneSettings.load(this)), reconnects = false, growForText = true) {
+                com.shilapi.xcertplay.media.SiriMicrophoneSettings.save(this, sources[it])
+            }
+            card.addView(label(getString(R.string.settings_geely_siri_description), 14, MUTED))
             val gainSlider = overlaySliderRow(
                 getString(R.string.settings_navigation_attenuation),
                 (com.shilapi.xcertplay.media.NavigationAudioGain.MIN_DB..
@@ -3317,7 +3371,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private fun openSetupGuide(fromSettings: Boolean) {
         setupFromSettings = fromSettings
-        setupStep = SetupGuide.STEP_CAR
+        setupStep = SetupGuide.STEP_CONNECTION
         page = "setup"
         render()
     }
@@ -3326,33 +3380,27 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         SetupGuide.markSeen(this)
         page = if (setupFromSettings) "settings" else "home"
         setupFromSettings = false
-        setupStep = SetupGuide.STEP_CAR
+        setupStep = SetupGuide.STEP_CONNECTION
         render()
-        if (connectNow) connect(AirPlayPersistence.loadWirelessEnabled(this))
+        if (connectNow) connect(DiPlayPreferences.autoConnectWireless(this))
     }
 
-    private fun dilinkLabel(generation: DiLinkGeneration) = getString(when (generation) {
-        DiLinkGeneration.DILINK_3 -> R.string.dilink_3
-        DiLinkGeneration.DILINK_4 -> R.string.dilink_4
-        DiLinkGeneration.DILINK_5 -> R.string.dilink_5
-        DiLinkGeneration.UNKNOWN -> R.string.dilink_not_sure
-    })
-
     private fun setupGuide(content: LinearLayout) {
-        val step = setupStep.coerceIn(SetupGuide.STEP_CAR, SetupGuide.STEP_DONE)
-        content.addView(label(getString(R.string.setup_step_of, step + 1, SetupGuide.STEP_COUNT), 13, ACCENT, true)
+        val step = setupStep.coerceIn(SetupGuide.STEP_CONNECTION, SetupGuide.STEP_DONE)
+        val progressIndex = step - SetupGuide.STEP_CONNECTION
+        val steps = SetupGuide.STEP_DONE - SetupGuide.STEP_CONNECTION + 1
+        content.addView(label(getString(R.string.setup_step_of, progressIndex + 1, steps), 13, ACCENT, true)
             .apply { letterSpacing = .12f })
         val progress = row().apply { setPadding(0, dp(10), 0, dp(20)) }
-        repeat(SetupGuide.STEP_COUNT) { index ->
+        repeat(steps) { index ->
             progress.addView(View(this).apply {
                 background = GradientDrawable().apply {
-                    setColor(if (index <= step) ACCENT else BUTTON); cornerRadius = dp(3).toFloat()
+                    setColor(if (index <= progressIndex) ACCENT else BUTTON); cornerRadius = dp(3).toFloat()
                 }
             }, LinearLayout.LayoutParams(0, dp(6), 1f).apply { if (index > 0) marginStart = dp(8) })
         }
         content.addView(progress)
         when (step) {
-            SetupGuide.STEP_CAR -> setupCarStep(content)
             SetupGuide.STEP_CONNECTION -> setupConnectionStep(content)
             SetupGuide.STEP_IPHONE -> setupIphoneStep(content)
             SetupGuide.STEP_FEATURES -> setupFeaturesStep(content)
@@ -3364,9 +3412,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             LinearLayout.LayoutParams(0, dp(60), 1f))
         footer.addView(space(16), LinearLayout.LayoutParams(dp(16), 1))
         footer.addView(button(getString(R.string.setup_next), true) {
-            if (step == SetupGuide.STEP_CAR && SetupGuide.applyFirstSetupDefaults(this,
-                    DiLinkGeneration.confirmed(this) ?: DiLinkGeneration.detect().generation,
-                    phoneChosen = DiPlayPreferences.phoneAddress(this) != null)) markReconnectNeeded()
             setupStep = step + 1; render()
         },
             LinearLayout.LayoutParams(0, dp(60), 1f))
@@ -3378,38 +3423,18 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         content.addView(label(description, 17, MUTED).apply { setPadding(0, dp(8), 0, dp(24)) })
     }
 
-    private fun setupCarStep(content: LinearLayout) {
-        val detection = DiLinkGeneration.detect()
-        val selected = DiLinkGeneration.confirmed(this) ?: detection.generation
-        setupTitle(content, R.string.setup_car_title, when (detection.source) {
-            DiLinkGeneration.Source.SYSTEM_VERSION -> getString(R.string.setup_car_detected, dilinkLabel(detection.generation))
-            DiLinkGeneration.Source.LIKELY -> getString(R.string.setup_car_likely, dilinkLabel(detection.generation))
-            DiLinkGeneration.Source.NONE -> getString(R.string.setup_car_unknown)
-        })
-        val card = card()
-        card.addView(label(getString(R.string.setup_car_choose), 22, TEXT, true))
-        val wide = resources.configuration.screenWidthDp >= 850
-        val choices = if (wide) row() else column()
-        DiLinkGeneration.entries.forEachIndexed { index, generation ->
-            val chosen = generation == selected
-            choices.addView(button("${if (chosen) "✓  " else ""}${dilinkLabel(generation)}", chosen) {
-                DiLinkGeneration.save(this, generation)
-                render()
-            }, if (wide) LinearLayout.LayoutParams(0, dp(60), 1f).apply {
-                topMargin = dp(12); if (index > 0) marginStart = dp(12)
-            } else matchButton(12, 60))
-        }
-        card.addView(choices)
-        detection.evidence?.let {
-            card.addView(label(getString(R.string.setup_car_evidence, it), 13, MUTED).apply { setPadding(0, dp(16), 0, 0) })
-        }
-        content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
-    }
-
     private fun setupConnectionStep(content: LinearLayout) {
         setupTitle(content, R.string.setup_connection_title, getString(R.string.setup_connection_description))
         val card = card()
-        wirelessLinkControls(card)
+        val wireless = DiPlayPreferences.autoConnectWireless(this)
+        choice(card, getString(R.string.default_connection_mode), listOf(
+            getString(R.string.default_connection_wireless), getString(R.string.default_connection_usb),
+        ), if (wireless) 0 else 1, reconnects = false, growForText = true) { index ->
+            DiPlayPreferences.saveDefaultConnectionMode(this,
+                if (index == 0) DefaultConnectionMode.WIRELESS else DefaultConnectionMode.USB)
+            render()
+        }
+        if (wireless) wirelessLinkControls(card)
         content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
     }
 
@@ -3419,6 +3444,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         else "${getString(R.string.choose_iphone_prefix)}${DiPlayPreferences.phoneName(this)}"
 
     private fun setupIphoneStep(content: LinearLayout) {
+        if (!DiPlayPreferences.autoConnectWireless(this)) {
+            setupTitle(content, R.string.default_connection_usb,
+                getString(R.string.use_a_usb_data_cable_and_the_car_s_usb_data_port_unlock_yo))
+            return
+        }
         setupTitle(content, R.string.setup_iphone_title, getString(R.string.keep_bluetooth_and_wi_fi_on_your_iphone_pair_with_the_car))
         val card = card()
         val chosen = DiPlayPreferences.phoneAddress(this) != null
@@ -3445,71 +3475,20 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun setupFeaturesStep(content: LinearLayout) {
-        val generation = DiLinkGeneration.current(this)
-        // "Suggested for Not sure" names no car; most head units that are not BYD's land here.
-        setupTitle(content, R.string.setup_features_title,
-            if (generation == DiLinkGeneration.UNKNOWN) getString(R.string.setup_features_description_unknown)
-            else getString(R.string.setup_features_description, dilinkLabel(generation)))
-        if (SetupGuide.hasConflictingClusterRoute(generation, AirPlayPersistence.loadDiLink4ClusterRouteEnabled(this))) {
-            val warning = card()
-            clusterRouteConflict(warning)
-            content.addView(warning, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
-        }
+        setupTitle(content, R.string.setup_features_title, getString(R.string.setup_features_description_unknown))
         val card = card()
-        SetupGuide.features(generation).forEach { entry ->
-            val before = card.childCount
-            when (entry.feature) {
-                SetupGuide.Feature.AUTO_CONNECT -> toggle(card, getString(R.string.connect_when_diplay_opens),
-                    getString(R.string.default_connection_description), DiPlayPreferences.autoConnect(this)) {
-                    DiPlayPreferences.saveAutoConnect(this, it)
-                }
-                SetupGuide.Feature.LOCATION -> toggle(card, getString(R.string.report_location_to_iphone),
-                    getString(R.string.sends_precise_android_location_as_carplay_gps_data_when_th),
-                    AirPlayPersistence.loadLocationReportingEnabled(this), save = ::onLocationReportingChanged)
-                SetupGuide.Feature.CLUSTER_MAP -> reconnectingToggle(card,
-                    getString(R.string.carplay_map_on_instrument_cluster_experimental),
-                    getString(R.string.shows_the_iphone_s_cluster_map_on_the_instrument_cluster_c),
-                    AirPlayPersistence.loadClusterMapEnabled(this)) {
-                    AirPlayPersistence.saveClusterMapEnabled(this, it)
-                    render()
-                }
-                SetupGuide.Feature.DILINK4_ADB_CLUSTER -> reconnectingToggle(card,
-                    getString(R.string.adb_cluster_activity_mode), getString(R.string.adb_cluster_activity_description),
-                    AirPlayPersistence.loadAdbClusterEnabled(this)) {
-                    AirPlayPersistence.saveAdbClusterEnabled(this, it)
-                    ClusterActivityOutput.stopForSettings()
-                    render()
-                }
-                SetupGuide.Feature.BYD_NAVIGATION -> if (BydOutputSettings.available(this)) {
-                    toggle(card, getString(R.string.navigation_on_hud_and_instrument_cluster),
-                        getString(R.string.show_phone_navigation_arrows_distance_and_street_names_on),
-                        BydOutputSettings.enabled(this)) { BydOutputSettings.setEnabled(this, it) }
-                }
-                SetupGuide.Feature.CALLS_ON_DASHBOARD -> toggle(card, getString(R.string.carplay_calls_on_dashboard),
-                    getString(R.string.carplay_calls_on_dashboard_description),
-                    BydOutputSettings.carPlayCalls(this), enabled = !adbSwitchChangePending) { applyCarPlayCalls(it) }
-                SetupGuide.Feature.CALL_KEYS -> toggle(card, getString(R.string.carplay_call_controls_experimental),
-                    getString(R.string.carplay_call_controls_experimental_description),
-                    BydOutputSettings.carPlayCallControls(this)) { applyCallKeys(it) }
-            }
-            if (card.childCount > before) card.addView(setupBadges(entry))
+        toggle(card, getString(R.string.connect_when_diplay_opens),
+            getString(R.string.default_connection_description), DiPlayPreferences.autoConnect(this)) {
+            DiPlayPreferences.saveAutoConnect(this, it)
         }
+        toggle(card, getString(R.string.report_location_to_iphone),
+            getString(R.string.sends_precise_android_location_as_carplay_gps_data_when_th),
+            AirPlayPersistence.loadLocationReportingEnabled(this), save = ::onLocationReportingChanged)
+        toggle(card, getString(R.string.settings_geely_input), getString(R.string.settings_geely_input_description),
+            GeelyInputSettings.enabled(this)) { GeelyInputSettings.setManualEnabled(this, it) }
+        toggle(card, getString(R.string.geely_hud_navigation), getString(R.string.geely_hud_navigation_description),
+            AirPlayPersistence.loadGeelyHudEnabled(this)) { GeelyHudProjection.setEnabled(this, it) }
         content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(SETTINGS_BLOCK_GAP_DP) })
-    }
-
-    private fun setupBadges(entry: SetupGuide.Entry): LinearLayout = row().apply {
-        setPadding(0, dp(2), 0, dp(14))
-        fun badge(text: String, color: Int) = label(text, 12, color, true).apply {
-            background = GradientDrawable().apply {
-                setColor(Color.TRANSPARENT); cornerRadius = dp(10).toFloat(); setStroke(dp(1), color)
-            }
-            setPadding(dp(10), dp(3), dp(10), dp(3))
-        }
-        val tested = entry.status == SetupGuide.Status.TESTED
-        addView(badge(getString(if (tested) R.string.setup_badge_tested else R.string.setup_badge_experimental),
-            if (tested) READY else WARNING), LinearLayout.LayoutParams(-2, -2))
-        if (entry.needsAdb) addView(badge(getString(R.string.setup_badge_adb), ACCENT),
-            LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
     }
 
     private fun setupDoneStep(content: LinearLayout) {
@@ -3519,7 +3498,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         card.addView(button(getString(R.string.settings), false) {
             SetupGuide.markSeen(this)
             setupFromSettings = false
-            setupStep = SetupGuide.STEP_CAR
+            setupStep = SetupGuide.STEP_CONNECTION
             page = "settings"
             render()
         }, matchButton(12, 60))
@@ -3687,6 +3666,44 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         })
     }
 
+    private var vehicleDialog: AlertDialog? = null
+
+    private fun showVehicleReadings() {
+        vehicleDialog?.dismiss()
+        val dialog = appDialogBuilder().setTitle(R.string.settings_kx11_readings)
+            .setMessage(getString(R.string.settings_kx11_no_data))
+            .setPositiveButton(android.R.string.ok, null).show()
+        vehicleDialog = dialog
+        val reader = GeelyVehiclePropertyReader(this) { frame ->
+            val readings = listOf(
+                "SPEED" to R.string.settings_kx11_speed, "ODOMETER" to R.string.settings_kx11_mileage,
+                "RANGE" to R.string.settings_kx11_range, "AMBIENT_TEMPERATURE" to R.string.settings_kx11_outside,
+                "CABIN_TEMPERATURE" to R.string.settings_kx11_inside,
+            ).mapNotNull { (key, title) ->
+                frame.value(key)?.let { "${getString(title)} · ${String.format(Locale.getDefault(), "%.1f", it.number)} ${it.unit}" }
+            }
+            dialog.setMessage(readings.joinToString("\n").ifEmpty { getString(R.string.settings_kx11_no_data) })
+        }
+        dialog.setOnDismissListener {
+            reader.close()
+            if (vehicleDialog === dialog) vehicleDialog = null
+        }
+    }
+
+    private fun outputDeviceChoice(card: LinearLayout, role: VehicleAudioRole, title: Int) {
+        val saved = VehicleAudioRoutes.get(this, role)
+        val devices = AudioOutputDevice.outputs(getSystemService(android.media.AudioManager::class.java))
+            .map { AudioOutputDevice.from(it) }.toMutableList()
+        if (saved != null && saved !in devices) devices.add(saved)
+        val labels = listOf(getString(R.string.settings_geely_auto)) + devices.map { "${it.name} (${it.id})" }
+        choice(card, getString(title), labels, devices.indexOfFirst { it == saved } + 1,
+            reconnects = false, growForText = true) { index ->
+            VehicleAudioRoutes.set(this, role, devices.getOrNull(index - 1))
+            markReconnectNeeded()
+            render()
+        }
+    }
+
     private fun mediaChannelControl(parent: LinearLayout) {
         val summary: (Int) -> String = {
             getString(R.string.contrib_audio_home_choice_summary, getString(R.string.contrib_audio_home_media_channel_label), channelLabel(it))
@@ -3745,6 +3762,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private fun applyMediaChannel(value: Int, previous: Int, control: Button, summary: (Int) -> String) {
         if (value == previous) return
+        VehicleAudioRoutes.set(this, VehicleAudioRole.MEDIA, null)
         AirPlayPersistence.saveMediaAudioChannel(this, value)
         control.text = summary(value)
         if (CarPlayBackgroundSession.hasSession()) connect(AirPlayPersistence.loadWirelessEnabled(this))
@@ -3770,6 +3788,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private fun applyNavigationChannel(value: Int?, previous: Int?, control: Button, summary: (Int?) -> String) {
         if (value == previous) return
+        VehicleAudioRoutes.set(this, VehicleAudioRole.NAVIGATION, null)
         AirPlayPersistence.saveNavigationAudioChannel(this, value)
         control.text = summary(value)
         if (CarPlayBackgroundSession.hasSession()) connect(AirPlayPersistence.loadWirelessEnabled(this))
@@ -6076,8 +6095,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         AirPlayPersistence.loadUsbChargingCurrent(appContext).let {
             appendLine("USB charging offer: ${it.key} (${it.milliAmps} mA)")
         }
-        appendLine("Authentication: local experimental beta identity; no remote fallback")
-        appendLine("CarPlay setup: ${if (setupError == null) "ready" else "authentication unavailable"}")
+        appendLine(DiPlayBootstrap.authenticationReport(appContext))
         appendLine("Saved video preference (may differ from active session): ${if (AirPlayPersistence.loadHevcEnabled(appContext)) "HEVC" else "H.264"}; ${AirPlayPersistence.loadFps(appContext)} fps")
         appendLine("Media-key audio focus: ${if (AirPlayPersistence.loadDisableMediaKeyAudioFocus(appContext)) "disabled" else "enabled"}")
         appendLine("MTK decoder tuning preference: ${if (AirPlayPersistence.loadMtkDecoderTuning(appContext)) "enabled" else "disabled"}")
@@ -6090,6 +6108,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         appendLine()
         appendLine("--- Geely capability diagnostics (read-only; no hardware support claim) ---")
         appendLine(GeelyCapabilityDiagnostics.report(appContext))
+        appendLine(GeelyHudProjection.diagnosticReport(appContext))
+        appendLine(VehicleMapProjection.diagnostics())
         appendLine(GeelyDisplayCapabilities.report(appContext))
         appendLine(BluetoothDiagnosticSnapshot.report(appContext))
         appendLine()

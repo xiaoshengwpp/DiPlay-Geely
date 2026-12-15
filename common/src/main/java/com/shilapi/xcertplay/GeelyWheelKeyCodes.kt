@@ -13,7 +13,10 @@ internal object GeelyWheelKeyCodes {
     // KEYCODE_R_VOICE_ASSIST: the steering-wheel microphone key (long press used to open HiCar).
     const val KEY_VOICE_ASSIST = 200231
 
-    val ALL = intArrayOf(KEY_PLAY_PAUSE, KEY_NEXT, KEY_PREVIOUS, KEY_VOICE_ASSIST)
+    const val KEY_SEEK_NEXT = 210005
+    const val KEY_SEEK_PREVIOUS = 210006
+
+    val ALL = intArrayOf(KEY_PLAY_PAUSE, KEY_NEXT, KEY_PREVIOUS, KEY_VOICE_ASSIST, KEY_SEEK_NEXT, KEY_SEEK_PREVIOUS)
     val SIRI_ONLY = intArrayOf(KEY_VOICE_ASSIST)
 
     /**

@@ -1,12 +1,10 @@
-# DiPlay 星越 L 车主指南
+# DiPlay-Geely（适配 2025 款吉利星越 L）
 
-目前优先适配 **2025 款吉利星越 L 东方曜揽星版（三联屏）**，重点是中控屏上的 CarPlay 连接、导航、音乐、通话和方向盘按键。
+仅面向**2025 款吉利星越 L**（车型代号 KX11，A2 和 A3 两版三联屏车机共用一个安装包）。无需另装配套应用，按四步设置向导操作即可。
 
-**正式版尚未发布。** 目前可下载的是较早的实验版，尚未确认能在揽星版上稳定使用。
+0.2.22.2 尚未发布，本轮未在本地构建，也未在两款车机上实车验证。
 
-- [我的车型适用吗？](docs/COMPATIBILITY.md)
-- [中控屏、副驾屏和仪表分别适配到了哪一步？](docs/GEELY-ROADMAP.md)
-- [目前可以下载哪个版本？](docs/INSTALL.md)
-- [使用中遇到问题，如何反馈？](README.md#车主反馈)
-
-[项目主页](README.md) · [版本记录](CHANGELOG.md) · [开源许可](LICENSE) · [第三方声明](docs/THIRD_PARTY_NOTICES.md)
+- [中文主页与快速连接](README.md)
+- [下载与安装](docs/INSTALL.md)
+- [兼容性](docs/COMPATIBILITY.md) · [适配进度](docs/GEELY-ROADMAP.md)
+- [问题反馈](README.md#车主反馈) · [版本记录](CHANGELOG.md)

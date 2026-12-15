@@ -23,7 +23,7 @@ class Geely0216UiBoundaryTest(unittest.TestCase):
         self.assertEqual('fullSensor', host.get(ANDROID + 'screenOrientation'))
 
     def test_product_labels_remain_identifiably_geely(self):
-        expected = {'values': 'DiPlay Geely', 'values-zh-rCN': 'DiPlay 星越 L', 'values-zh-rTW': 'DiPlay Geely'}
+        expected = {'values': 'DiPlay-Geely', 'values-zh-rCN': 'DiPlay-Geely'}
         for folder, label in expected.items():
             values = ET.parse(ROOT / 'mobile/src/main/res' / folder / 'strings.xml').getroot()
             self.assertEqual(label, next(e.text for e in values if e.get('name') == 'app_name'))
@@ -41,11 +41,14 @@ class Geely0216UiBoundaryTest(unittest.TestCase):
 
     def test_locale_default_does_not_remove_upstream_enforcement_or_saved_choices(self):
         source = self.source('AppLocale.kt')
-        self.assertEqual(2, source.count('getString(KEY_LANGUAGE, SIMPLIFIED_CHINESE)'))
+        self.assertIn('getString(KEY_LANGUAGE, SIMPLIFIED_CHINESE)?.takeIf { it in ALL } ?: SIMPLIFIED_CHINESE', source)
+        self.assertIn('return savedLanguage(context)', source)
         self.assertNotIn('getString(KEY_LANGUAGE, SYSTEM)', source)
         self.assertIn('fun enforce(context: Context): Boolean', source)
-        self.assertIn('if (prefs.getBoolean(KEY_MIGRATED, false)) return', source)
-        self.assertIn('if (manager.applicationLocales.isEmpty && previous != null)', source)
+        self.assertIn('val migrated = prefs.getBoolean(KEY_MIGRATED, false)', source)
+        self.assertIn('if (!locales.isEmpty)', source)
+        self.assertIn('else if (!migrated)', source)
+        self.assertIn('locale(savedLanguage(context))?.let { manager.applicationLocales = LocaleList(it) }', source)
         self.assertIn('locale(language)?.let { LocaleList(it) } ?: LocaleList.getEmptyLocaleList()', source)
         self.assertIn('.getInt(KEY, 100).takeIf { it in CHOICES } ?: 100', self.source('InterfaceSize.kt'))
 

@@ -46,6 +46,18 @@ class MfiTargetSettingsTest {
         CarPlayBackgroundSession.clear()
     }
 
+    @Test fun returningFromSessionRefreshesAuthenticationForTheSavedTarget() {
+        val initialError = ReflectionHelpers.getField<String?>(activity, "setupError")
+        controller.pause()
+        AirPlayPersistence.saveMfiTarget(activity, MfiTarget.USB_CH341)
+        controller.resume()
+        assertEquals(null, ReflectionHelpers.getField<String?>(activity, "setupError"))
+        controller.pause()
+        AirPlayPersistence.saveMfiTarget(activity, MfiTarget.LOCAL)
+        controller.resume()
+        assertEquals(initialError, ReflectionHelpers.getField<String?>(activity, "setupError"))
+    }
+
     @Test fun connectionSettingsSwitchFromCh341BackToLocalWithoutConnecting() {
         AirPlayPersistence.saveMfiTarget(activity, MfiTarget.USB_CH341)
         renderConnection()

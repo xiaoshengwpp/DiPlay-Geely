@@ -18,7 +18,7 @@ OUT_DIR=""
 
 usage() {
   cat <<'EOF'
-DiPlay 星越 L 车机只读检查
+DiPlay-Geely（2025 款吉利星越 L） 车机只读检查
 
 用途：
   在车辆安全停放并挂入 P 档时，通过 ADB 只读采集车机型号、系统版本、多屏参数、
@@ -138,11 +138,11 @@ stop_live_captures() {
 
 print_banner() {
   if [ "$CHECK_ONLY" -eq 1 ]; then
-    echo "DiPlay 星越 L 安装前检查 · 请停稳并挂 P 挡。本次只读，不安装或授权。"
+    echo "DiPlay-Geely（2025 款吉利星越 L） 安装前检查 · 请停稳并挂 P 挡。本次只读，不安装或授权。"
     return
   fi
   echo "============================================================"
-  echo "      DiPlay-Geely 吉利车机只读环境采集向导"
+  echo "      DiPlay-Geely（2025 款吉利星越 L） 车机只读环境采集向导"
   echo "============================================================"
   echo "1. 本脚本全程【纯只读】，不会卸载、禁用、写入或修改车机任何设置。"
   echo "2. 请确保车辆【安全停放并挂入 P 档】，切勿在行车途中操作。"
@@ -250,8 +250,12 @@ check_geely_head_unit() {
     adb_shell_clean getprop ro.build.display.id
     adb_shell_clean getprop ro.build.version.incremental
   )
-  if printf '%s\n' "$builds" | grep -Fxiq "$observed"; then
+  if printf '%s\n' "$model" | grep -Eiq '(^|[ _-])KX11[_-]A2([ _-]|$)'; then
+    echo "识别到 KX11-A2，与目标 A3 不同，具体版本待确认。"
+  elif printf '%s\n' "$builds" | grep -Fxiq "$observed"; then
     echo "车机版本与已记录的星越 L 揽星版一致。"
+  elif printf '%s\n' "$model" | grep -Eiq '^KX11[_-]A3$'; then
+    echo "识别到 KX11-A3，车机软件版本待确认。"
   elif printf '%s\n' "$model" | grep -Eiq '(^|[ _-])KX11([ _-]|$)'; then
     echo "识别到星越 L 车型线索，具体版本待确认。"
   elif [ -z "$1" ]; then
@@ -493,7 +497,7 @@ generate_summary_and_privacy() {
   checklist_file="$SHARE_DIR/PRIVACY_CHECKLIST.txt"
 
   {
-    echo "=== DiPlay-Geely 车机环境采集摘要 ==="
+    echo "=== DiPlay-Geely（2025 款吉利星越 L） 车机环境采集摘要 ==="
     echo "采集时间：$(date '+%Y-%m-%d %H:%M:%S %z')"
     if [ -f "$RAW_DIR/vehicle_note.txt" ]; then
       echo ""

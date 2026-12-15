@@ -99,8 +99,8 @@ class BydAdbSettingsUiTest {
             val entry = LinearLayout(activity)
             ReflectionHelpers.callInstanceMethod<Unit>(activity, "advancedVehicleDataSettings",
                 ReflectionHelpers.ClassParameter.from(LinearLayout::class.java, entry))
-            assertEquals(listOf(activity.getString(R.string.byd_integration_disabled_geely)), labels(entry))
-            assertEquals(0, switches(entry).size)
+            // The Geely settings page omits the entire BYD section, including its placeholder.
+            assertGeelyControlsRefused(entry)
             assertFalse(CarHotspotSettings.enabled(activity))
             return
         }

@@ -49,7 +49,7 @@ class GeelyClusterDisplayTest {
     }
 
     @After fun tearDown() {
-        GeelyHudSelection.clear()
+        GeelyHudProjection.selectDisplay(app, null)
         GeelyClusterCapability.setOptedIn(app, false)
         MapMirrors.streamAspect = MapMirrors.PHYSICAL_STREAM_ASPECT
     }
@@ -127,9 +127,9 @@ class GeelyClusterDisplayTest {
             assertNull(GeelyClusterDisplay.activeDisplay(app))
             GeelyClusterCapability.setOptedIn(app, true)
             assertEquals(id, GeelyClusterDisplay.activeDisplay(app)?.displayId)
-            assertTrue(GeelyHudSelection.select(app, id))
+            GeelyHudProjection.selectDisplay(app, GeelyHudProjection.availableDisplays(app).single { it.id == id })
             assertNull(GeelyClusterDisplay.activeDisplay(app))
-            GeelyHudSelection.clear()
+            GeelyHudProjection.selectDisplay(app, null)
             assertEquals(id, GeelyClusterDisplay.activeDisplay(app)?.displayId)
 
             offTheMeasuredHeadUnit()

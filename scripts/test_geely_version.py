@@ -20,7 +20,7 @@ class GeelyVersionTest(unittest.TestCase):
         metadata = version()
         self.assertEqual(metadata, {
             "upstreamVersionName": "0.2.7", "upstreamVersionCode": 26, "geelyRevision": 1,
-            "versionName": "0.2.7-geely.1", "versionCode": 26001, "tag": "v0.2.7-geely.1",
+            "versionName": "0.2.7.1", "versionCode": 26001, "tag": "v0.2.7.1",
         })
 
     def test_adaptation_revisions_increase_without_changing_upstream(self):
@@ -36,7 +36,7 @@ class GeelyVersionTest(unittest.TestCase):
         current = version("0.2.8", 27, 1)
         validate_transition(previous, current)
         self.assertGreater(current["versionCode"], previous["versionCode"])
-        self.assertEqual(current["versionName"], "0.2.8-geely.1")
+        self.assertEqual(current["versionName"], "0.2.8.1")
 
     def test_version_comparison_is_numeric(self):
         validate_transition(version("0.2.9", 28, 999), version("0.2.10", 29, 1))
@@ -69,7 +69,7 @@ class GeelyVersionTest(unittest.TestCase):
                valid.replace("=26", "=026"), valid.replace("=26", "=+26"), valid.replace("=26", "=26.0"),
                valid.replace("=1", "=01"), valid.replace("=1", "=١"), valid.replace("=1", "=1 # inline"),
                valid.replace("Code=26", "Code =26"), valid.replace("=26", "=26=27")]
-        for name in ("v0.2.7", "0.2", "0.2.7-geely.1", "0.02.7", "0.2.7+local", "0.2.7-beta.1"):
+        for name in ("v0.2.7", "0.2", "0.2.7.1", "0.02.7", "0.2.7+local", "0.2.7-beta.1"):
             bad.append(valid.replace("0.2.7", name))
         for source in bad:
             with self.subTest(source=source), self.assertRaises(ValueError):
@@ -99,10 +99,10 @@ class GeelyVersionTest(unittest.TestCase):
         self.assertIn("versionName = geelyVersionName", build)
         self.assertIn('applicationId = "io.github.xiaoshengwpp.diplay.geely"', build)
         self.assertIn('namespace = "com.shilapi.xcertplay"', build)
-        self.assertIn('applicationIdSuffix = ".hudtest"', build)
+        self.assertIn('applicationIdSuffix = ".debug"', build)
 
     def test_launcher_labels_distinguish_geely(self):
-        for locale, expected in [("values", "DiPlay Geely"), ("values-zh-rCN", "DiPlay 星越 L")]:
+        for locale, expected in [("values", "DiPlay-Geely"), ("values-zh-rCN", "DiPlay-Geely")]:
             root = ET.parse(ROOT / f"mobile/src/main/res/{locale}/strings.xml").getroot()
             self.assertEqual(root.find("string[@name='app_name']").text, expected)
 

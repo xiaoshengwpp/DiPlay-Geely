@@ -85,8 +85,8 @@ class MicrophoneSourceFallbackTest {
 
     @Test @Config(sdk = [30])
     fun knownGeelyHardwareStillHonorsTheDriversExplicitStandardSiriSource() {
-        ReflectionHelpers.setStaticField(android.os.Build::class.java, "PRODUCT", "geely_fx11")
-        ReflectionHelpers.setStaticField(android.os.Build::class.java, "MODEL", "CS11_A4")
+        ReflectionHelpers.setStaticField(android.os.Build::class.java, "PRODUCT", "geely_kx11")
+        ReflectionHelpers.setStaticField(android.os.Build::class.java, "MODEL", "KX11_A3")
         ReflectionHelpers.setStaticField(android.os.Build::class.java, "MANUFACTURER", "DesaySV")
         assertTrue(com.shilapi.xcertplay.network.GeelyHeadUnit.detected)
         SiriMicrophoneSettings.save(context, SiriMicrophoneSource.STANDARD)

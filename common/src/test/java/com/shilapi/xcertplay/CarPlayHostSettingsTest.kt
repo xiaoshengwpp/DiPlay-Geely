@@ -749,7 +749,7 @@ class CarPlayHostSettingsTest {
         assertTrue(summary, summary.contains("1080 x 2248 -> 1080 x 2248"))
     }
 
-    @Test @Config(qualifiers = "zh-rTW")
+    @Test @Config(qualifiers = "zh-rCN")
     fun theDisplaySummaryIsInTheMenuLanguage() {
         AirPlayPersistence.saveHevcEnabled(activity, true)
         AirPlayPersistence.saveHevcSoftwareDecoderEnabled(activity, true)
@@ -757,8 +757,8 @@ class CarPlayHostSettingsTest {
         invoke("openSettingsMenu")
         invoke("updateResolutionMenu")
         val summary = (field("resolutionPreviewView") as TextView).text.toString()
-        assertTrue(summary, summary.contains("HEVC（H.265，軟體）"))
-        assertTrue(summary, summary.contains("頂部已隱藏，底部已隱藏"))
+        assertTrue(summary, summary.contains("HEVC（H.265，软件）"))
+        assertTrue(summary, summary.contains("顶部已隐藏，底部已隐藏"))
         assertFalse(summary, summary.contains("software"))
     }
 
@@ -806,6 +806,25 @@ class CarPlayHostSettingsTest {
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
         assertEquals(0, field("restartGeneration"))
         assertFalse(field("reconnectScheduled") as Boolean)
+    }
+
+    @Test fun recoveredControlDoesNotRestartWhenTheMenuClosesAfterTheRetryDelay() {
+        attachController()
+        report(CarPlayStatus.Failed("configuration request failed"))
+        report(CarPlayStatus.RunningControl)
+        invoke("openSettingsMenu")
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+        invoke("cancelSettingsEdits")
+        assertEquals(0, field("restartGeneration"))
+    }
+
+    @Test fun wirelessRecoveryWhileEditingClearsOnlyTheEarlierFailure() {
+        attachController()
+        invoke("openSettingsMenu")
+        report(CarPlayStatus.Failed("wireless startup failed"))
+        report(CarPlayStatus.RunningWireless)
+        invoke("cancelSettingsEdits")
+        assertEquals(0, field("restartGeneration"))
     }
 
     @Test fun aRetryStillRestartsAnAttemptThatDidNotRecover() {

@@ -30,6 +30,22 @@ class SoftwareOpusEncoderTest {
         assertTrue(encoder.encode(toneFrame(0)).isEmpty())
     }
 
+    @Test fun softwareDecoderWritesInterleavedLittleEndianPcm() {
+        val encoder = SoftwareOpusEncoder(bitrate = 48_000)
+        val packet = encoder.encode(toneFrame(0)).single()
+        encoder.close()
+        for (channels in 1..2) {
+            val decoder = SoftwareOpusDecoder(48_000, channels)
+            val expected = ShortArray(SoftwareOpusEncoder.FRAME_SAMPLES * channels)
+            OpusDecoder(48_000, channels).decode(packet, 0, packet.size, expected, 0, SoftwareOpusEncoder.FRAME_SAMPLES, false)
+            assertEquals(expected.size * 2, decoder.decode(packet))
+            expected.forEachIndexed { i, value ->
+                assertEquals(value.toByte(), decoder.pcm[i * 2])
+                assertEquals((value.toInt() shr 8).toByte(), decoder.pcm[i * 2 + 1])
+            }
+        }
+    }
+
     // #865: a failed Concentus check is an AssertionError, which ended the microphone thread and DiPlay.
     @Test
     fun aFailedEncoderCheckCostsOneFrameAndTheNextStartsClean() {

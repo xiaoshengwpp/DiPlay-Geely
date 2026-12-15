@@ -86,8 +86,8 @@ class SystemBarSettingsTest {
         assertBars(false, true)
     }
 
-    @Test fun harmanFullscreenIsOptInAndInAdvancedSettings() {
-        AirPlayPersistence.saveHarmanFullscreen(context, false)
+    @Test fun legacyHarmanPreferenceDoesNotExposeAnUnrelatedSwitch() {
+        AirPlayPersistence.saveHarmanFullscreen(context, true)
         openSettings()
         activity.onBackPressedDispatcher.onBackPressed()
         descendants(activity.window.decorView)
@@ -96,15 +96,9 @@ class SystemBarSettingsTest {
                 activity.getString(R.string.settings_advanced),
             ) }
             .performClick()
-        val harmanSwitch = descendants(activity.window.decorView)
-            .filterIsInstance<Switch>()
-            .single { it.contentDescription == activity.getString(R.string.settings_harman_fullscreen_experimental) }
-
-        assertFalse(harmanSwitch.isChecked)
-        harmanSwitch.performClick()
-
-        assertTrue(harmanSwitch.isChecked)
-        assertTrue(AirPlayPersistence.loadHarmanFullscreen(context))
+        val switches = descendants(activity.window.decorView).filterIsInstance<Switch>().toList()
+        assertTrue(switches.any { it.contentDescription == activity.getString(R.string.settings_carplay_same_task) })
+        assertFalse(switches.any { it.contentDescription == activity.getString(R.string.settings_harman_fullscreen_experimental) })
     }
 
     private fun openSettings() {

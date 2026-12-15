@@ -33,7 +33,7 @@ require(upstreamVersionCode <= (2_100_000_000L - geelyRevision) / 1000) {
     "Geely versionCode exceeds the 2100000000 limit; review the versioning policy"
 }
 val geelyVersionCode = (upstreamVersionCode * 1000 + geelyRevision).toInt()
-val geelyVersionName = "$upstreamVersionName-geely.$geelyRevision"
+val geelyVersionName = "$upstreamVersionName.$geelyRevision"
 extra["geelyVersionCode"] = geelyVersionCode
 extra["geelyVersionName"] = geelyVersionName
 

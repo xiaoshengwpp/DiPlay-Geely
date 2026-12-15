@@ -27,6 +27,54 @@ import java.io.File
 object AirPlayPersistence {
     /** 0 uses usage-based routing; 1–20 select stream types supported by the head unit. */
     val AUDIO_CHANNELS = 0..20
+    private const val KEY_GEELY_HUD_ENABLED = "geely_hud_enabled"
+    private const val KEY_GEELY_HUD_DISPLAY_ID = "geely_hud_display_id"
+    private const val KEY_GEELY_HUD_DISPLAY_NAME = "geely_hud_display_name"
+    private const val KEY_GEELY_HUD_SCALE_PERCENT = "geely_hud_scale_percent"
+
+    fun loadGeelyHudEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_GEELY_HUD_ENABLED, false)
+
+    fun saveGeelyHudEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_GEELY_HUD_ENABLED, enabled)
+            .apply()
+    }
+
+    fun loadGeelyHudDisplayId(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(KEY_GEELY_HUD_DISPLAY_ID, android.view.Display.INVALID_DISPLAY)
+
+    fun loadGeelyHudDisplayName(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_GEELY_HUD_DISPLAY_NAME, null)
+            ?.takeIf { it.isNotBlank() }
+
+    fun saveGeelyHudDisplay(context: Context, displayId: Int, displayName: String?) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_GEELY_HUD_DISPLAY_ID, displayId)
+            .apply {
+                if (displayName.isNullOrBlank()) remove(KEY_GEELY_HUD_DISPLAY_NAME)
+                else putString(KEY_GEELY_HUD_DISPLAY_NAME, displayName)
+            }
+            .apply()
+    }
+
+    fun loadGeelyHudScalePercent(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(KEY_GEELY_HUD_SCALE_PERCENT, 85)
+            .takeIf { it in geelyHudScalePercents } ?: 85
+
+    fun saveGeelyHudScalePercent(context: Context, percent: Int) {
+        require(percent in geelyHudScalePercents)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_GEELY_HUD_SCALE_PERCENT, percent)
+            .apply()
+    }
+
+    val geelyHudScalePercents = listOf(70, 85, 100)
+
+
     private const val PREFS = "xcertplay_airplay"
     private const val KEY_IDENT_PRIVATE = "identity_private"
     private const val KEY_IDENT_PUBLIC = "identity_public"
@@ -78,7 +126,6 @@ object AirPlayPersistence {
     private const val KEY_MAIN_BUFFERED_AUDIO = "main_buffered_audio"
     private const val KEY_SPEECH_WITHOUT_8_16_KHZ = "speech_without_8_16_khz"
     private const val KEY_CALL_AT_CALL_RATE = "call_at_call_rate"
-    private const val KEY_CAR_BLUETOOTH_AUDIO = "car_bluetooth_audio"
     private const val KEY_CALL_ECHO_CANCELLATION = "call_echo_cancellation"
     private const val KEY_CALL_VOICE_FILTER = "call_voice_filter"
     private const val KEY_CALL_SPEAKERPHONE = "call_speakerphone"
@@ -145,7 +192,7 @@ object AirPlayPersistence {
 
     const val DEFAULT_MANUFACTURER = "DiPlay"
     const val DEFAULT_MODEL = "DiPlay"
-    const val DEFAULT_OEM_LABEL = "BYD"
+    const val DEFAULT_OEM_LABEL = "Geely"
     const val DEFAULT_MFI_I2C_PATH = "/dev/i2c-1"
 
     fun loadAmbientDelaySeconds(context: Context): Int =
@@ -728,10 +775,10 @@ object AirPlayPersistence {
 
     /** Offer no CarPlay audio, so the iPhone keeps audio on its Bluetooth link with the car; applies at reconnect. */
     fun loadCarBluetoothAudio(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_CAR_BLUETOOTH_AUDIO, false)
+        com.shilapi.xcertplay.vehicle.VehicleAudioOutputMode.bluetooth(context)
 
     fun saveCarBluetoothAudio(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_CAR_BLUETOOTH_AUDIO, enabled).apply()
+        com.shilapi.xcertplay.vehicle.VehicleAudioOutputMode.setBluetooth(context, enabled)
     }
 
     fun loadSmoothVideo(context: Context): Boolean =

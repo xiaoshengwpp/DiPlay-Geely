@@ -72,6 +72,21 @@ class CarPlayHostResolutionTest {
         assertEquals(1920, config(160).main.widthPixels)
     }
 
+    @Test fun aLaterHardwareDecoderSupportingTheRequestedRateWins() {
+        decoder(3840, 2160, hardware = false, name = "c2.test.software")
+        decoder(3840, 2160, maxFps = 30.0, name = "c2.test.slow")
+        decoder(3840, 2160)
+        val display = config(160).main
+        assertEquals(3072, display.widthPixels)
+        assertEquals(60, display.fps)
+    }
+
+    @Test fun fallbackToThirtyFpsIsSessionOnly() {
+        decoder(3840, 2160, maxFps = 30.0)
+        assertEquals(30, config(100).main.fps)
+        assertEquals(60, get("fps"))
+    }
+
     @Test fun decoderAlignmentAlsoGatesTheEnlargedStream() {
         decoder(maxWidth = 3840, maxHeight = 2160, alignment = 16)
         val display = config(160, height = 978).main
@@ -132,7 +147,8 @@ class CarPlayHostResolutionTest {
             .apply { isAccessible = true }.invoke(activity, size) as AirPlayConfig
     }
 
-    private fun decoder(maxWidth: Int, maxHeight: Int, maxFps: Double = 120.0, alignment: Int = 2, hardware: Boolean = true) {
+    private fun decoder(maxWidth: Int, maxHeight: Int, maxFps: Double = 120.0, alignment: Int = 2,
+                        hardware: Boolean = true, name: String = "c2.test.hardware") {
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, maxWidth, maxHeight).apply {
             setString("alignment", "${alignment}x$alignment")
             setString("frame-rate-range", "1-${maxFps.toInt()}")
@@ -145,7 +161,7 @@ class CarPlayHostResolutionTest {
             .setMediaFormat(format)
             .setColorFormats(intArrayOf(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface))
             .setProfileLevels(arrayOf(level)).build()
-        val codec = MediaCodecInfoBuilder.newBuilder().setName("c2.test.hardware")
+        val codec = MediaCodecInfoBuilder.newBuilder().setName(name)
             .setIsHardwareAccelerated(hardware).setIsSoftwareOnly(!hardware).setCapabilities(capabilities).build()
         ShadowMediaCodecList.addCodec(codec)
     }

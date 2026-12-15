@@ -33,10 +33,12 @@ class GeelyLatestHostSettingsIntegrationTest {
         assertTrue(report.contains("KX11-A3 engineering build 2026.12.3 exactMatch="))
         assertTrue(report.contains("InputService metadata accessible="))
         assertTrue(report.contains("plannedAudioSource="))
-        assertTrue(report.contains("manual input opt-in="))
+        assertTrue(report.contains("KX11 hardware ID match="))
+        assertTrue(report.contains("steering enabled=${GeelyInputSettings.enabled(activity.applicationContext)}"))
         assertTrue(report.contains("Siri microphone preference="))
         assertTrue(report.contains("source=Android_DisplayManager readOnly=true screenRoles=unconfirmed"))
-        assertTrue(report.contains("automatic grants remain unavailable in this product"))
+        assertTrue(report.contains("in-app transport=NOT_IMPLEMENTED"))
+        assertTrue(report.contains("No shell commands, keys, pairing, permission grants or system-setting writes are performed."))
         assertTrue(report.contains("Last crash recorded by DiPlay"))
     }
 

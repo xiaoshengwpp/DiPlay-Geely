@@ -8,10 +8,10 @@ import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import com.geely.lib.oneosapi.input.IInputListener
 import com.geely.lib.oneosapi.input.IInputManager
-import com.shilapi.xcertplay.airplay.CarPlayMediaButton
 import com.shilapi.xcertplay.network.GeelyCapability
 import com.shilapi.xcertplay.orchestration.CarPlayController
 
@@ -19,7 +19,7 @@ import com.shilapi.xcertplay.orchestration.CarPlayController
  * The upstream private Geely input protocol, gated by hardware/opt-in and live service capability.
  * A subscription belongs to one controller generation and one binding attempt. Stop invalidates it
  * synchronously; all Android/Binder work runs on the main handler, without holding the state lock.
- * No key is intercepted: Bluetooth AVRCP retains media ownership when that audio option is enabled.
+ * Passive learning and Bluetooth AVRCP never take key ownership from the head unit.
  */
 internal object GeelyWheelKeys {
     private const val TAG = "DiPlay-GeelyWheel"
@@ -34,7 +34,12 @@ internal object GeelyWheelKeys {
     private var generation = 0L
     private var active: Session? = null
 
-    private class Session(val context: Context, val controller: CarPlayController, val generation: Long) {
+    private class Session(
+        val context: Context,
+        val controller: CarPlayController?,
+        val generation: Long,
+        val observer: ((GeelySteeringKeyEvent) -> Unit)?,
+    ) {
         var connection: InputConnection? = null
         var retry: Runnable? = null
         var retryCount = 0
@@ -49,27 +54,63 @@ internal object GeelyWheelKeys {
         val app = context.applicationContext
         synchronized(stateLock) {
             if (active?.controller === controller) return
-            val previous = active
-            previous?.retry?.let(handler::removeCallbacks)
-            previous?.retry = null
-            val next = Session(app, controller, ++generation)
-            active = next
-            handler.post {
-                previous?.connection?.let(::release)
-                bind(next)
-            }
+            replace(app, controller, active?.observer)
+        }
+    }
+
+    // OneOS allows one listener per package. Switch it to passive learning rather than
+    // binding a second listener that could silently displace the active CarPlay owner.
+    fun observe(context: Context, observer: (GeelySteeringKeyEvent) -> Unit) {
+        if (!GeelyInputSettings.enabled(context)) return
+        synchronized(stateLock) { replace(context.applicationContext, active?.controller, observer) }
+    }
+
+    fun removeObserver(observer: (GeelySteeringKeyEvent) -> Unit) {
+        synchronized(stateLock) {
+            val previous = active ?: return
+            if (previous.observer === observer) replace(previous.context, previous.controller, null)
+        }
+    }
+
+    fun refresh() {
+        synchronized(stateLock) {
+            val previous = active ?: return
+            replace(previous.context, previous.controller, previous.observer)
         }
     }
 
     /** Invalidates queued events/retries before scheduling unregister/unbind. */
     fun stop() {
         synchronized(stateLock) {
-            generation += 1
-            val previous = active
-            active = null
-            previous?.retry?.let(handler::removeCallbacks)
-            previous?.retry = null
-            handler.post { previous?.connection?.let(::release) }
+            val previous = active ?: return
+            replace(previous.context, null, previous.observer)
+        }
+    }
+
+    // Caller owns stateLock. Invalidate synchronously, then serialize Binder work on main.
+    private fun replace(
+        context: Context,
+        controller: CarPlayController?,
+        observer: ((GeelySteeringKeyEvent) -> Unit)?,
+    ) {
+        generation += 1
+        val previous = active
+        active = null
+        previous?.retry?.let(handler::removeCallbacks)
+        previous?.retry = null
+        val next = if (controller == null && observer == null) null
+            else Session(context, controller, generation, observer)
+        active = next
+        handler.post {
+            previous?.connection?.let(::release)
+            next?.let(::bind)
+        }
+    }
+
+    fun sessionChanged() {
+        handler.post {
+            val connection = synchronized(stateLock) { active?.connection } ?: return@post
+            syncInterception(connection)
         }
     }
 
@@ -129,6 +170,10 @@ internal object GeelyWheelKeys {
         // Also checked by the command-executor ownership predicate after main-thread dispatch.
         @Volatile var subscribed = false
         var codes = intArrayOf()
+        var mappings = emptyMap<Int, SteeringAction>()
+        val held = mutableSetOf<Int>()
+        var phone: Any? = null
+        var presses = SteeringPressFilter()
 
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             handler.post { connected(this, service) }
@@ -160,22 +205,35 @@ internal object GeelyWheelKeys {
         }
         val input = IInputManager.Stub.asInterface(service)
         val listener = object : IInputListener.Stub() {
-            override fun onKeyCodeEvent(keyCode: Int, event: Int, softKeyFunction: Int) = Unit
+            override fun onKeyCodeEvent(keyCode: Int, event: Int, softKeyFunction: Int) {
+                when (event) {
+                    0 -> queueDispatch(connection, keyCode, SteeringGesture.DOWN)
+                    1 -> queueDispatch(connection, keyCode, SteeringGesture.UP)
+                }
+            }
             override fun onShortClick(keyCode: Int, softKeyFunction: Int) {
-                queueDispatch(connection, keyCode, longPress = false)
+                queueDispatch(connection, keyCode, SteeringGesture.SHORT)
             }
             override fun onHoldingPressStarted(keyCode: Int, softKeyFunction: Int) = Unit
             override fun onHoldingPressStopped(keyCode: Int, softKeyFunction: Int) = Unit
             override fun onLongPressTriggered(keyCode: Int, softKeyFunction: Int) {
-                queueDispatch(connection, keyCode, longPress = true)
+                queueDispatch(connection, keyCode, SteeringGesture.LONG)
             }
-            override fun onDoubleClick(keyCode: Int, softKeyFunction: Int) = Unit
+            override fun onDoubleClick(keyCode: Int, softKeyFunction: Int) {
+                queueDispatch(connection, keyCode, SteeringGesture.DOUBLE)
+            }
         }
         connection.manager = input
         connection.listener = listener
-        val codes = GeelyWheelKeyCodes.registeredCodes(
-            AirPlayPersistence.loadCarBluetoothAudio(connection.session.context),
-        )
+        val context = connection.session.context
+        val bluetooth = AirPlayPersistence.loadCarBluetoothAudio(context)
+        connection.mappings = SteeringProfiles.load(context).filterValues { !bluetooth || it == SteeringAction.SIRI }
+        val codes = if (connection.session.observer != null) GeelySteeringKeyCodes.learning.toIntArray()
+            else connection.mappings.keys.toIntArray()
+        if (codes.isEmpty()) {
+            release(connection)
+            return
+        }
         connection.codes = codes.copyOf()
         val registered = runCatching {
             input.registerListener(listener, connection.session.context.packageName, codes)
@@ -186,6 +244,7 @@ internal object GeelyWheelKeys {
             release(connection)
         } else {
             connection.subscribed = true
+            syncInterception(connection)
             synchronized(stateLock) { connection.session.retryCount = 0 }
             Log.i(TAG, "Geely input registered codes=${codes.joinToString()}")
         }
@@ -202,6 +261,7 @@ internal object GeelyWheelKeys {
             if (connection.session.connection === connection) connection.session.connection = null
         }
         connection.subscribed = false
+        releaseInterception(connection)
         val listener = connection.listener
         val manager = connection.manager
         connection.listener = null
@@ -235,35 +295,98 @@ internal object GeelyWheelKeys {
         }
     }
 
-    /** Capture phone ownership on the Binder callback thread, before waiting for the main handler. */
-    private fun queueDispatch(connection: InputConnection, keyCode: Int, longPress: Boolean) {
-        if (!current(connection)) return
-        val token = connection.session.controller.activeAirPlaySessionToken() ?: return
-        handler.post { dispatch(connection, keyCode, longPress, token) }
+    private fun releaseInterception(connection: InputConnection) {
+        val manager = connection.manager ?: return
+        for (code in connection.held) {
+            runCatching { manager.releaseKeyCode(code, connection.session.context.packageName) }
+                .onFailure { Log.w(TAG, "Cannot release OneOS key $code", it) }
+        }
+        connection.held.clear()
+        connection.phone = null
+        connection.presses = SteeringPressFilter()
     }
 
-    private fun dispatch(connection: InputConnection, keyCode: Int, longPress: Boolean, token: Any) {
-        if (!current(connection) || !connection.subscribed || keyCode !in connection.codes) return
-        val stillCurrent = {
-            current(connection) && connection.subscribed &&
-                connection.session.controller.activeAirPlaySessionToken() === token
-        }
-        if (!stillCurrent()) return
-        if (longPress) {
-            if (keyCode == GeelyWheelKeyCodes.KEY_VOICE_ASSIST) {
-                CarPlayMediaKeys.onExternalSiriKey(connection.session.controller, stillCurrent)
-            }
+    private fun syncInterception(connection: InputConnection) {
+        if (!current(connection) || !connection.subscribed) return
+        val session = connection.session
+        val manager = connection.manager ?: return
+        val phone = session.controller?.activeAirPlaySessionToken()
+        if (session.observer != null || phone == null || AirPlayPersistence.loadCarBluetoothAudio(session.context)) {
+            releaseInterception(connection)
             return
         }
-        // Recheck the saved choice as well as the registration list: enabling AVRCP while connected
-        // must not let a previously registered media code double-fire.
-        if (AirPlayPersistence.loadCarBluetoothAudio(connection.session.context)) return
-        val index = when (keyCode) {
-            GeelyWheelKeyCodes.KEY_PLAY_PAUSE -> CarPlayMediaButton.PLAY_PAUSE
-            GeelyWheelKeyCodes.KEY_NEXT -> CarPlayMediaButton.NEXT
-            GeelyWheelKeyCodes.KEY_PREVIOUS -> CarPlayMediaButton.PREVIOUS
-            else -> return
+        if (connection.phone === phone) return
+        releaseInterception(connection)
+        connection.phone = phone
+        for (code in connection.codes) {
+            if (!current(connection) || session.controller?.activeAirPlaySessionToken() !== phone) {
+                releaseInterception(connection)
+                return
+            }
+            val accepted = runCatching { manager.interceptKeyCode(code, session.context.packageName) }
+                .onFailure { Log.w(TAG, "Cannot intercept OneOS key $code", it) }.getOrDefault(false)
+            if (accepted) connection.held += code
         }
-        CarPlayMediaKeys.onExternalMediaKey(index, connection.session.controller, stillCurrent)
+    }
+
+    // Keep a bounded, process-local history. Never retain the event timestamp, phone token,
+    // controller, soft-key function, or free-form text from a vendor callback.
+    private const val HISTORY_LIMIT = 20
+    private enum class Outcome {
+        STALE, UNREGISTERED, OBSERVED, NO_SESSION, UNMAPPED, BLUETOOTH, IGNORED,
+        DUPLICATE, ACCEPTED, REJECTED,
+    }
+    private data class Decision(val keyCode: Int, val gesture: SteeringGesture, val outcome: Outcome)
+    private val history = java.util.ArrayDeque<Decision>(HISTORY_LIMIT)
+
+    private fun record(code: Int, gesture: SteeringGesture, outcome: Outcome) {
+        synchronized(history) {
+            if (history.size == HISTORY_LIMIT) history.removeFirst()
+            history.addLast(Decision(code, gesture, outcome))
+        }
+    }
+
+    fun recentEventsSummary(): String {
+        val snapshot = synchronized(history) { history.toList() }
+        return snapshot.joinToString("\n") { "key=${it.keyCode} gesture=${it.gesture} outcome=${it.outcome}" }
+            .ifEmpty { "none" }
+    }
+
+    /** Capture phone ownership and event time on Binder, before waiting for the main handler. */
+    private fun queueDispatch(connection: InputConnection, keyCode: Int, gesture: SteeringGesture) {
+        if (!current(connection)) return record(keyCode, gesture, Outcome.STALE)
+        val event = GeelySteeringKeyEvent(keyCode, gesture, SystemClock.elapsedRealtime())
+        val token = connection.session.controller?.activeAirPlaySessionToken()
+        handler.post { record(keyCode, gesture, dispatch(connection, event, token)) }
+    }
+
+    private fun dispatch(connection: InputConnection, event: GeelySteeringKeyEvent, token: Any?): Outcome {
+        val keyCode = event.keyCode
+        if (!current(connection) || !connection.subscribed || keyCode !in connection.codes) return Outcome.UNREGISTERED
+        connection.session.observer?.let {
+            it(event)
+            return Outcome.OBSERVED
+        }
+        val controller = connection.session.controller ?: return Outcome.NO_SESSION
+        val stillCurrent = {
+            current(connection) && connection.subscribed && token != null &&
+                controller.activeAirPlaySessionToken() === token
+        }
+        syncInterception(connection)
+        if (token == null) return Outcome.NO_SESSION
+        if (!stillCurrent()) return Outcome.STALE
+        val action = connection.mappings[keyCode] ?: return Outcome.UNMAPPED
+        val accepted = if (action == SteeringAction.SIRI) {
+            if (event.gesture != SteeringGesture.LONG) return Outcome.IGNORED
+            CarPlayMediaKeys.onExternalSiriKey(controller, stillCurrent)
+        } else {
+            if (AirPlayPersistence.loadCarBluetoothAudio(connection.session.context)) return Outcome.BLUETOOTH
+            if (!connection.presses.accept(event, keyCode in connection.held)) {
+                return if (event.gesture == SteeringGesture.SHORT) Outcome.DUPLICATE else Outcome.IGNORED
+            }
+            CarPlayMediaKeys.onExternalMediaKey(action.media ?: return Outcome.UNMAPPED, controller, stillCurrent)
+        }
+        // The local handler accepting a command does not imply playback changed on the phone.
+        return if (accepted) Outcome.ACCEPTED else Outcome.REJECTED
     }
 }

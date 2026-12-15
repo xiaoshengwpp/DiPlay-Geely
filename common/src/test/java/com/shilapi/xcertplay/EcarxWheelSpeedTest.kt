@@ -1,6 +1,7 @@
 package com.shilapi.xcertplay
 
 import com.shilapi.xcertplay.transport.VehicleGear
+import com.shilapi.xcertplay.transport.VehicleSpeedSample
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -8,6 +9,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EcarxWheelSpeedTest {
+    @Test fun samplesNeverCrossAChangeOfDirectionOrAnUnknownGear() {
+        val batch = EcarxSpeedBatch()
+        batch.changeGear(VehicleGear.DRIVE)
+        batch.add(VehicleSpeedSample(100, 5.0))
+        batch.changeGear(VehicleGear.REVERSE)
+        val reverse = VehicleSpeedSample(350, 1.0)
+        batch.add(reverse)
+        batch.changeGear(VehicleGear.REVERSE)
+        val reading = batch.drain()!!
+        assertEquals(VehicleGear.REVERSE, reading.gear)
+        assertEquals(listOf(reverse), reading.samples)
+        assertNull(batch.drain())
+        batch.add(reverse)
+        batch.changeGear(null)
+        batch.add(reverse)
+        batch.changeGear(VehicleGear.DRIVE)
+        assertNull(batch.drain())
+    }
+
     @Test fun ecarxGearEventsMapToTheSelectorPositions() {
         assertEquals(VehicleGear.PARK, EcarxWheelSpeed.gear(2097712))
         assertEquals(VehicleGear.REVERSE, EcarxWheelSpeed.gear(2097728))

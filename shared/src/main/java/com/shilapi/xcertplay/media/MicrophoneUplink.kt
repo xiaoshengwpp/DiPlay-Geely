@@ -48,6 +48,7 @@ internal class MicrophoneUplink(
     private val restartPause: () -> Unit = { Thread.sleep(READ_RESTART_PAUSE_MILLIS) },
     /** Read for a report window that recorded no sound; see [silenceDetail]. */
     private val audioManager: AudioManager? = null,
+    private val factorySource: Int? = null,
 ) : Closeable {
     private val running = AtomicBoolean(false)
     private val stats = MicrophoneCaptureStats(config, report = { message ->
@@ -106,13 +107,16 @@ internal class MicrophoneUplink(
         }
         val bufferSize = maxOf(minBuffer * 2, config.frameBytes * 4)
         // Some head units throw on VOICE_RECOGNITION at build(); VOICE_COMMUNICATION works there.
-        val nextRecorder = createRecorder(source, channelMask, bufferSize)
-            ?: if (source == MediaRecorder.AudioSource.VOICE_RECOGNITION) {
-                stats.useSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
-                createRecorder(MediaRecorder.AudioSource.VOICE_COMMUNICATION, channelMask, bufferSize)
-            } else {
-                null
-            }
+        val preferred = factorySource?.takeIf {
+            !speakerphoneCall && (config.audioType != "speechrecognition" || siriMicrophoneSource == SiriMicrophoneSource.AUTO)
+        }
+        val fallback = MediaRecorder.AudioSource.VOICE_COMMUNICATION.takeIf {
+            source == MediaRecorder.AudioSource.VOICE_RECOGNITION
+        }
+        val nextRecorder = listOfNotNull(preferred, source, fallback).distinct().firstNotNullOfOrNull { candidate ->
+            stats.useSource(candidate)
+            createRecorder(candidate, channelMask, bufferSize)
+        }
         if (nextRecorder == null) {
             nextEncoder?.close()
             running.set(false)

@@ -101,6 +101,7 @@ import com.shilapi.xcertplay.location.AndroidCarPlayLocationProvider
 import com.shilapi.xcertplay.media.AndroidMediaSink
 import com.shilapi.xcertplay.media.CarPlayTouchMapper
 import com.shilapi.xcertplay.media.CarPlayVideoLayout
+import com.shilapi.xcertplay.media.VideoDecoderSupport
 import com.shilapi.xcertplay.network.CarPlayVpnService
 import com.shilapi.xcertplay.orchestration.CarPlayController
 import com.shilapi.xcertplay.orchestration.CarPlayRuntimeConfig
@@ -123,7 +124,6 @@ import com.shilapi.xcertplay.transport.Iap2LocationProvider
 import com.shilapi.xcertplay.transport.BluetoothLinkCheck
 import com.shilapi.xcertplay.transport.BluetoothRadioCheck
 import com.shilapi.xcertplay.transport.IphoneUsbMatcher
-import com.shilapi.xcertplay.transport.UsbDeviceId
 import com.shilapi.xcertplay.transport.VehicleSpeedLocationProvider
 import java.io.File
 import java.text.SimpleDateFormat
@@ -143,7 +143,8 @@ import kotlin.math.roundToInt
  * Apple devices are discovered by vendor ID; CH341 uses the configured VID/PID below.
  */
 open class CarPlayHostActivity : ComponentActivity() {
-    private val geelyHudProjection by lazy { GeelyHudProjection(this) }
+    private val geelyFactory by lazy { com.shilapi.xcertplay.vehicle.GeelyFactoryCarPlay.load(applicationContext) }
+    private var vehicleMapPlan: VehicleMapPlan? = null
     private val geelyWindowDiagnostics by lazy { GeelyWindowDiagnostics(this) }
 
     private data class SettingsBaseline(
@@ -199,7 +200,7 @@ open class CarPlayHostActivity : ComponentActivity() {
     private fun createRuntimeConfig(): CarPlayRuntimeConfig = CarPlayRuntimeConfig(
         mfiTarget = mfiTarget,
         ch341Devices = if (mfiTarget == MfiTarget.USB_CH341) {
-            listOf(UsbDeviceId(0x1a86, 0x5512))
+            listOf(DiPlayBootstrap.usbBridge)
         } else {
             emptyList()
         },
@@ -676,6 +677,8 @@ open class CarPlayHostActivity : ComponentActivity() {
     private var requestedSmallWindowForStream: Boolean? = null
     @Volatile private var adbNaviMode: com.shilapi.xcertplay.hud.BydClusterNaviMode? = null
     private var sessionLog: SessionLogFile? = null
+    private var gestureActiveFingerCount = 3
+    private var navigationGestureUsed = false
     private var gestureFingerCount = 3
     private var settingsGestureHint: TextView? = null
     private var gestureSequenceActive = false
@@ -1023,7 +1026,6 @@ open class CarPlayHostActivity : ComponentActivity() {
         hideTopBar = AirPlayPersistence.loadHideTopBar(this)
         hideBottomBar = AirPlayPersistence.loadHideBottomBar(this)
         temporarySystemBarsEnabled = AirPlayPersistence.loadTemporarySystemBars(this)
-        harmanFullscreenEnabled = AirPlayPersistence.loadHarmanFullscreen(this)
         safeAreaDrawOutside = AirPlayPersistence.loadSafeAreaDrawOutside(this)
         mainDisplayDisableSafeArea = AirPlayPersistence.loadMainDisplayDisableSafeArea(this)
         blackCornerRadiusDp = AirPlayPersistence.loadBlackCornerRadiusDp(this)
@@ -1243,7 +1245,8 @@ open class CarPlayHostActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         geelyWindowDiagnostics.start()
-        geelyHudProjection.start()
+        GeelyHudProjection.attach(this)
+        controller?.setHudNavigationListener(GeelyHudProjection::update)
         isActivityStarted = true
         logThemeState(ThemeModeDiagnostics.Source.START, resources.configuration)
         mainHandler.removeCallbacks(pollConfiguration)
@@ -1331,13 +1334,10 @@ open class CarPlayHostActivity : ComponentActivity() {
         if (!menuOpen) {
             val savedHideTopBar = AirPlayPersistence.loadHideTopBar(this)
             val savedHideBottomBar = AirPlayPersistence.loadHideBottomBar(this)
-            val savedHarmanFullscreen = AirPlayPersistence.loadHarmanFullscreen(this)
             systemBarsChanged = hideTopBar != savedHideTopBar ||
-                hideBottomBar != savedHideBottomBar ||
-                harmanFullscreenEnabled != savedHarmanFullscreen
+                hideBottomBar != savedHideBottomBar
             hideTopBar = savedHideTopBar
             hideBottomBar = savedHideBottomBar
-            harmanFullscreenEnabled = savedHarmanFullscreen
         }
         maybeStartCarPlay()
         applyFullscreenMode()
@@ -1408,6 +1408,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         !isDestroyed && !handshakeResetInProgress && !shuttingDown.get()
 
     private fun ensureClusterPresentation() {
+        if (VehicleMapProjection.owns(controller)) return
         if (geelyClusterDisplayId != null) {
             ensureGeelyClusterPresentation()
             return
@@ -1667,6 +1668,16 @@ open class CarPlayHostActivity : ComponentActivity() {
         clusterStreamOnDisplay = false
         requestedSmallWindowForStream = null
         geelyClusterDisplayId = null
+        vehicleMapPlan = null
+        if (GeelyVendorPolicy.geelyVehicleMap && VehicleMapSettings.enabled(this)) {
+            // An unavailable saved target must not fall back to another screen.
+            val selection = VehicleMapSettings.plan(this) ?: return null
+            vehicleMapPlan = selection
+            clusterStreamOnDisplay = true
+            return selection.config().also {
+                MapMirrors.streamAspect = it.widthPixels.toDouble() / it.heightPixels
+            }
+        }
         GeelyClusterDisplay.activeDisplay(this)?.let { display ->
             geelyClusterDisplayId = display.displayId
             return GeelyClusterDisplay.streamConfig(CarPlayClusterDisplay.Content.MAP).also {
@@ -1999,7 +2010,8 @@ open class CarPlayHostActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        geelyHudProjection.stop()
+        controller?.setHudNavigationListener(null)
+        GeelyHudProjection.detach(this)
         geelyWindowDiagnostics.stop()
         fpsCounter?.stop()
         closePicturePanel()
@@ -2065,6 +2077,7 @@ open class CarPlayHostActivity : ComponentActivity() {
 
     // The dashboard map pause must not stop the stream while a copy of the map is on screen.
     private fun updateClusterMapShown() {
+        if (VehicleMapProjection.owns(controller)) return
         com.shilapi.xcertplay.hud.BydNavigationOutputs.setClusterMapShown((clusterPresentation != null ||
             (ClusterActivityOutput.hasConfirmedRoute() && clusterSurface != null)) && !MapMirrors.any)
         // Wheel zoom needs a physical map; centre-screen copies must not suppress that eligibility.
@@ -2100,7 +2113,8 @@ open class CarPlayHostActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        geelyHudProjection.stop()
+        controller?.setHudNavigationListener(null)
+        GeelyHudProjection.detach(this)
         geelyWindowDiagnostics.stop()
         // A forwarded screen set nothing up, and must not clear what the open screen registered.
         if (forwarded) {
@@ -5033,16 +5047,12 @@ open class CarPlayHostActivity : ComponentActivity() {
 
     private fun decoderCanvasSupport(display: AirPlayDisplayConfig): CanvasSupport = try {
         val mime = if (sessionHevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
-        // Match MediaCodec.createDecoderByType's first suitable decoder; do not silently force
-        // an enlarged stream through a software decoder on a slower head unit.
-        val decoder = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull {
-            !it.isEncoder && it.supportedTypes.any { type -> type.equals(mime, ignoreCase = true) }
-        }
+        val decoder = VideoDecoderSupport.candidates(mime, display.widthPixels, display.heightPixels, display.fps)
+            .firstOrNull()
         if (decoder == null) {
             CanvasSupport(false, "no_decoder", "Decoder capability mime=$mime result=no_decoder")
         } else {
-            val hardware = if (Build.VERSION.SDK_INT >= 29) decoder.isHardwareAccelerated
-                else !decoder.name.startsWith("OMX.google.") && !decoder.name.startsWith("c2.android.")
+            val hardware = VideoDecoderSupport.isHardware(decoder)
             val video = decoder.getCapabilitiesForType(mime).videoCapabilities
             val sizeSupported = video?.isSizeSupported(display.widthPixels, display.heightPixels) == true
             val rateSupported = sizeSupported && video?.areSizeAndRateSupported(
@@ -5065,6 +5075,31 @@ open class CarPlayHostActivity : ComponentActivity() {
     } catch (error: Exception) {
         CanvasSupport(false, "capability_query_${error.javaClass.simpleName}",
             "Decoder capability query failed error=${error.javaClass.simpleName}")
+    }
+
+    private fun compatibleVideoDisplay(display: AirPlayDisplayConfig): Pair<AirPlayDisplayConfig, Boolean> {
+        if (sessionHevc && hevcSoftwareDecoderEnabled) return display to true
+        fun hardware(mime: String) = VideoDecoderSupport
+            .candidates(mime, display.widthPixels, display.heightPixels, display.fps)
+            .filter(VideoDecoderSupport::isHardware)
+        fun supports(decoders: List<android.media.MediaCodecInfo>, mime: String, rate: Int) = decoders.any {
+            VideoDecoderSupport.supportsRate(it, mime, display.widthPixels, display.heightPixels, rate)
+        }
+        var useHevc = sessionHevc
+        var mime = if (useHevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
+        var decoders = hardware(mime)
+        if (useHevc && !supports(decoders, mime, display.fps) && !supports(decoders, mime, 30)) {
+            val avc = hardware(MediaFormat.MIMETYPE_VIDEO_AVC)
+            if (supports(avc, MediaFormat.MIMETYPE_VIDEO_AVC, display.fps) ||
+                supports(avc, MediaFormat.MIMETYPE_VIDEO_AVC, 30)) {
+                useHevc = false
+                mime = MediaFormat.MIMETYPE_VIDEO_AVC
+                decoders = avc
+            }
+        }
+        val rate = if (display.fps > 30 && !supports(decoders, mime, display.fps) &&
+            supports(decoders, mime, 30)) 30 else display.fps
+        return display.copy(fps = rate) to useHevc
     }
 
     private fun createAirPlayConfig(size: DisplaySize): AirPlayConfig {
@@ -5209,7 +5244,8 @@ open class CarPlayHostActivity : ComponentActivity() {
                 rightHandDrive = rightHandDrive)
         }
         pendingViewAreas = viewAreas
-        val declared = if (viewAreas == null) canvas else canvas.copy(viewAreas = viewAreas.areas, initialViewArea = viewAreas.current)
+        val (negotiated, negotiatedHevc) = compatibleVideoDisplay(canvas)
+        val declared = if (viewAreas == null) negotiated else negotiated.copy(viewAreas = viewAreas.areas, initialViewArea = viewAreas.current)
         if (square != null) appendLog("Turning screen: square canvas ${square}x$square, areas ${viewAreas?.areas}")
         if (SplitScreenSettings.enabled(this) && !inSplitScreen) {
             appendLog("Split screen expected from status bar=$statusBar navigation bar=$navigationBar divider=$divider px")
@@ -5222,7 +5258,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         val effectiveSummary = "Display effective percent=$uiScalePercent resolution=${displayScalePercent}% " +
             "canvas=${display.widthPixels}x${display.heightPixels} decision=${support.reason} " +
             "physical=${physical.widthMm}x${physical.heightMm}mm safeArea=${display.safeArea} " +
-            "drawOutside=${display.safeAreaDrawOutside}"
+            "drawOutside=${display.safeAreaDrawOutside} fps=${declared.fps} codec=${if (negotiatedHevc) "HEVC" else "H.264"}"
         displayDiagnosticAttempt = DisplayDiagnosticSnapshot.begin(this, requestSummary, support.details, effectiveSummary)
         appendLog(requestSummary)
         if (hevcEnabled && !sessionHevc) {
@@ -5241,13 +5277,13 @@ open class CarPlayHostActivity : ComponentActivity() {
             main = declared,
             cluster = clusterDisplayConfig(),
             rightHandDrive = rightHandDrive,
-            hevc = sessionHevc,
+            hevc = negotiatedHevc,
             microphone = microphoneAvailable,
             microphoneOpus = com.shilapi.xcertplay.media.OpusEncoderSupport.isAvailable(),
             manufacturer = normalizedManufacturer(),
             model = normalizedModel(),
-            oemLabel = oemLabel,
-            icons = listOf(loadAirPlayIcon()),
+            oemLabel = if (oemLabel == AirPlayPersistence.DEFAULT_OEM_LABEL) geelyFactory?.iconLabel ?: oemLabel else oemLabel,
+            icons = loadAirPlayIcons(),
             videoInCar = GeelyVendorPolicy.videoWhileParked &&
                 com.shilapi.xcertplay.hud.BydOutputSettings.videoWhileParkedActive(this),
             mainBufferedAudio = AirPlayPersistence.loadMainBufferedAudio(this),
@@ -5282,18 +5318,19 @@ open class CarPlayHostActivity : ComponentActivity() {
         mainHandler.postDelayed({ if (!isDestroyed) probe("after30s") }, 30_000L)
     }
 
-    private fun loadAirPlayIcon(): AirPlayIcon {
+    private fun loadAirPlayIcons(): List<AirPlayIcon> {
         val customBytes = try {
             AirPlayPersistence.loadCustomAirPlayIconFile(this)?.readBytes()
         } catch (_: Exception) {
             null
         }
         if (customBytes != null) {
-            decodeAirPlayIcon(customBytes)?.let { return it }
+            decodeAirPlayIcon(customBytes)?.let { return listOf(it) }
             AirPlayPersistence.clearCustomAirPlayIcon(this)
         }
-        return decodeAirPlayIcon(defaultAirPlayIconBytes())
-            ?: throw IllegalStateException("Packaged AirPlay icon is invalid")
+        geelyFactory?.icons()?.takeIf { it.isNotEmpty() }?.let { return it }
+        return listOf(decodeAirPlayIcon(defaultAirPlayIconBytes())
+            ?: throw IllegalStateException("Packaged AirPlay icon is invalid"))
     }
 
     private fun decodeAirPlayIcon(encoded: ByteArray): AirPlayIcon? {
@@ -5434,12 +5471,17 @@ open class CarPlayHostActivity : ComponentActivity() {
     }
 
     private fun normalizedManufacturer(): String =
-        manufacturer.trim().ifBlank { AirPlayPersistence.DEFAULT_MANUFACTURER }
+        manufacturer.trim().ifBlank { AirPlayPersistence.DEFAULT_MANUFACTURER }.let {
+            if (it == AirPlayPersistence.DEFAULT_MANUFACTURER) geelyFactory?.manufacturer ?: it else it
+        }
 
     private fun normalizedModel(): String =
-        model.trim().ifBlank { AirPlayPersistence.DEFAULT_MODEL }
+        model.trim().ifBlank { AirPlayPersistence.DEFAULT_MODEL }.let {
+            if (it == AirPlayPersistence.DEFAULT_MODEL) geelyFactory?.model ?: it else it
+        }
 
     private fun createMediaSink(
+        frameRate: Int,
         videoWidth: Int,
         videoHeight: Int,
         controllerGeneration: Int,
@@ -5452,6 +5494,9 @@ open class CarPlayHostActivity : ComponentActivity() {
             videoHeight = videoHeight,
             preferSoftwareHevcDecoder = hevcSoftwareDecoderEnabled,
             advancedAudioChannelMapping = advancedAudioChannelMapping,
+            factoryAudio = geelyFactory,
+            wirelessAudio = wirelessEnabled,
+            audioOutputRoutes = VehicleAudioRoutes.load(this),
             audioFocusEnabled = AirPlayPersistence.loadAudioFocusEnabled(this),
             audioFocusAutoYield = AirPlayPersistence.loadAudioFocusAutoYield(this),
             mediaChannel = AirPlayPersistence.loadMediaAudioChannel(this),
@@ -5475,8 +5520,8 @@ open class CarPlayHostActivity : ComponentActivity() {
             callVoiceFilter = AirPlayPersistence.loadCallVoiceFilter(this),
             callSpeakerphone = { AirPlayPersistence.loadCallSpeakerphone(this) },
             // Only a SurfaceView honours release timestamps; smooth video always selects one.
-            videoPacingDelayMillis = if (smoothVideo) smoothVideoDelayMillis(fps) else 0,
-            mainVideoFrameRate = fps,
+            videoPacingDelayMillis = if (smoothVideo) smoothVideoDelayMillis(frameRate) else 0,
+            mainVideoFrameRate = frameRate,
             vendorLowLatencyDecoder = AirPlayPersistence.loadLowLatencyDecoder(this),
             mtkDecoderTuningEnabled = AirPlayPersistence.loadMtkDecoderTuning(this),
             navigationPromptAudioFocus = AirPlayPersistence.loadNavigationPromptAudioFocus(this),
@@ -5512,6 +5557,8 @@ open class CarPlayHostActivity : ComponentActivity() {
                     }
                     if (activeAirPlaySession !== session) dismissGeelyClusterPresentation()
                     activeAirPlaySession = session
+                    GeelyHudProjection.applyLayout()
+                    GeelyWheelKeys.sessionChanged()
                     if (!session.hasRenderedMainFrame) clusterSurface?.let { sink?.clearSurface(SCREEN_TYPE_ALT, it) }
                     val pending = pendingIphoneCornerMask
                     if (pending?.first === session) {
@@ -5544,6 +5591,7 @@ open class CarPlayHostActivity : ComponentActivity() {
                     if (firstFrame) appendLog("Main video first frame rendered; cluster output may start")
                     ensureClusterPresentation()
                     if (!firstFrame) return@runOnUiThread
+                    GeelyWheelKeys.sessionChanged()
                     mainHandler.postDelayed({
                         if (controllerGeneration == restartGeneration && activeAirPlaySession === session &&
                             !shuttingDown.get() && CarPlayBackgroundSession.isOwner(this@CarPlayHostActivity) &&
@@ -5565,6 +5613,8 @@ open class CarPlayHostActivity : ComponentActivity() {
                     if (controllerGeneration != restartGeneration || startupRetryStopped) return@runOnUiThread
                     startupRetryBudget.disconnected()
                     activeAirPlaySession = null
+                    GeelyHudProjection.applyLayout()
+                    GeelyWheelKeys.sessionChanged()
                     dismissGeelyClusterPresentation()
                     clusterSurface?.let { sink?.clearSurface(SCREEN_TYPE_ALT, it) }
                     clearIphoneCornerMask()
@@ -5633,6 +5683,8 @@ open class CarPlayHostActivity : ComponentActivity() {
         if (status is CarPlayStatus.RunningControl || status is CarPlayStatus.RunningWireless) {
             controlRunningCount++
             lossSinceControlRunning = false
+            failurePendingAfterMenu = null
+            recoveryPendingAfterMenu = false
         } else if (status is CarPlayStatus.Failed || status is CarPlayStatus.ControlEnded) {
             lossSinceControlRunning = true
         }
@@ -5739,6 +5791,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         // callback, so it takes the live session from the controller: day/night, the Siri key and the
         // wheel keys reach the iPhone through it. Restore iOS's captured mask when the controller still
         // owns that live session.
+        snapshot.controller.setHudNavigationListener(GeelyHudProjection::update)
         geelyClusterDisplayId = snapshot.controller.geelyClusterDisplayId
         activeAirPlaySession = snapshot.controller.activeAirPlaySession()
         ensureClusterPresentation()
@@ -5830,6 +5883,7 @@ open class CarPlayHostActivity : ComponentActivity() {
                 "mfi=${config.mfiTarget}",
         )
         val renderer = createMediaSink(
+            frameRate = airPlayConfig.main.fps,
             videoWidth = airPlayConfig.main.widthPixels,
             videoHeight = airPlayConfig.main.heightPixels,
             controllerGeneration = controllerGeneration,
@@ -5845,6 +5899,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             context = this,
             config = config,
             airPlayConfig = airPlayConfig,
+            vehicleMapSelected = vehicleMapPlan != null,
             identity = airPlayIdentity,
             pairings = pairings,
             listener = createSessionListener(controllerGeneration),
@@ -5861,6 +5916,8 @@ open class CarPlayHostActivity : ComponentActivity() {
             },
         )
         controller = next
+        next.setHudNavigationListener(GeelyHudProjection::update)
+        VehicleMapProjection.attach(this, next, renderer, vehicleMapPlan)
         geelyClusterDisplayId = next.geelyClusterDisplayId
         resetSidePanel() // a new session starts without the side panel
         updateClusterMapShown()
@@ -6237,6 +6294,13 @@ open class CarPlayHostActivity : ComponentActivity() {
             reconnectScheduled = false
             pendingReconnect = null
             reconnectWaitsForBluetooth = false
+            // A wired attempt can report a failure and still go on: a second CarPlay mode request
+            // failed while the iPhone was already switching, and the switch then completed (#873).
+            // Leave it alone only if it is still running; a loss after its recovery still restarts.
+            if (controlRunningCount != controlRunsAtFailure && !lossSinceControlRunning) {
+                appendLog("Not reconnecting after $reason: the same attempt is running again")
+                return@Runnable
+            }
             if (menuOpen && generation == restartGeneration) recoveryPendingAfterMenu = true
             if (
                 shuttingDown.get() ||
@@ -6244,13 +6308,6 @@ open class CarPlayHostActivity : ComponentActivity() {
                 handshakeResetInProgress || startupRetryStopped ||
                 generation != restartGeneration
             ) {
-                return@Runnable
-            }
-            // A wired attempt can report a failure and still go on: a second CarPlay mode request
-            // failed while the iPhone was already switching, and the switch then completed (#873).
-            // Leave it alone only if it is still running; a loss after its recovery still restarts.
-            if (controlRunningCount != controlRunsAtFailure && !lossSinceControlRunning) {
-                appendLog("Not reconnecting after $reason: the same attempt is running again")
                 return@Runnable
             }
             restartCarPlay("Reconnecting after $reason")
@@ -6674,11 +6731,14 @@ open class CarPlayHostActivity : ComponentActivity() {
             MotionEvent.ACTION_DOWN -> {
                 gestureSequenceActive = false
                 gestureTracking = false
+                navigationGestureUsed = false
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
-                if (gestureFingerCount > 0 && event.pointerCount == gestureFingerCount && !gestureSequenceActive) {
+                val navigationGesture = !navigationGestureUsed && event.pointerCount == 3 && GeelyHudProjection.threeFingerEnabled(this)
+                if (navigationGesture || gestureFingerCount > 0 && event.pointerCount == gestureFingerCount && !gestureSequenceActive) {
                     gestureSequenceActive = true
                     gestureTracking = true
+                    gestureActiveFingerCount = event.pointerCount
                     gestureStartX = pointerCentroid(event, horizontal = true)
                     gestureStartY = pointerCentroid(event, horizontal = false)
                     releaseCarPlayTouches()
@@ -6689,10 +6749,10 @@ open class CarPlayHostActivity : ComponentActivity() {
         }
 
         if (gestureSequenceActive) {
-            if (event.actionMasked == MotionEvent.ACTION_POINTER_UP || event.pointerCount != gestureFingerCount) {
+            if (event.actionMasked == MotionEvent.ACTION_POINTER_UP || event.pointerCount != gestureActiveFingerCount) {
                 gestureTracking = false
             }
-            if (!gestureTracking || event.pointerCount != gestureFingerCount) {
+            if (!gestureTracking || event.pointerCount != gestureActiveFingerCount) {
                 if (event.actionMasked == MotionEvent.ACTION_UP ||
                     event.actionMasked == MotionEvent.ACTION_CANCEL
                 ) {
@@ -6706,8 +6766,18 @@ open class CarPlayHostActivity : ComponentActivity() {
             if (event.actionMasked == MotionEvent.ACTION_MOVE) {
                 val deltaX = Math.abs(pointerCentroid(event, horizontal = true) - gestureStartX)
                 val deltaY = pointerCentroid(event, horizontal = false) - gestureStartY
+                if (gestureActiveFingerCount == 3 && GeelyHudProjection.threeFingerEnabled(this) &&
+                    deltaY <= -dp(SETTINGS_SWIPE_DISTANCE_DP) && -deltaY >= deltaX * SETTINGS_SWIPE_DIRECTION_RATIO) {
+                    // Keep consuming until every finger lifts, avoiding a partial iPhone touch sequence.
+                    gestureTracking = false
+                    navigationGestureUsed = true
+                    val result = if (VehicleMapSettings.enabled(this)) VehicleMapProjection.flyNavigation()
+                        else GeelyHudProjection.flyNavigation(this)
+                    android.widget.Toast.makeText(this, result, android.widget.Toast.LENGTH_SHORT).show()
+                    return true
+                }
                 if (
-                    Math.abs(deltaY) >= dp(SETTINGS_SWIPE_DISTANCE_DP) &&
+                    gestureActiveFingerCount == gestureFingerCount && Math.abs(deltaY) >= dp(SETTINGS_SWIPE_DISTANCE_DP) &&
                     Math.abs(deltaY) >= deltaX * SETTINGS_SWIPE_DIRECTION_RATIO
                 ) {
                     gestureTracking = false
@@ -7006,11 +7076,17 @@ open class CarPlayHostActivity : ComponentActivity() {
             HarmanFullscreenCompat.clear(window)
             harmanFullscreenApplied = false
         }
+        // Android 11 OneOS needs the legacy immersive flags in addition to the insets API.
+        val peek = temporarySystemBarsVisible && !multiWindow && !harmanFullscreenEnabled
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            (if (!multiWindow && !peek && hideTopBar) View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_FULLSCREEN else 0) or
+            (if (!multiWindow && !peek && hideBottomBar) View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION else 0) or
+            (if (!multiWindow && !peek && (hideTopBar || hideBottomBar)) View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY else 0)
         val hideTop = hideTopBar && !multiWindow
         val hideBottom = hideBottomBar && !multiWindow
         WindowCompat.setDecorFitsSystemWindows(window, !(hideTop && hideBottom))
         val controller = WindowInsetsControllerCompat(window, window.decorView)
-        val peek = temporarySystemBarsVisible && !multiWindow && !harmanFullscreenEnabled
         if (hideTop && !peek) {
             controller.hide(WindowInsetsCompat.Type.statusBars())
         } else {
@@ -7249,6 +7325,8 @@ internal object CarPlayBackgroundSession {
     @Synchronized
     fun clear(expected: CarPlayController? = null, keepOwner: Boolean = false) {
         if (expected != null && controller !== expected) return
+        controller?.setHudNavigationListener(null)
+        VehicleMapProjection.close(controller)
         controller = null
         sink = null
         if (!keepOwner) { stopAction = null; owner = null }

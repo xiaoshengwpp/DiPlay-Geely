@@ -79,10 +79,9 @@ internal object GeelyDisplayCapabilities {
             }
             inventory.issues.forEach { appendLine("issue=$it") }
             appendLine(GeelyWindowDiagnostics.report())
-            appendLine("navigationCue=${GeelyHudSelection.status} selectedDisplay=${GeelyHudSelection.selectedDisplayId() ?: "none"}")
             appendLine("OEM HUD/cluster output unavailable: no verified Geely IPC/service contract, permission model, or screen-role mapping.")
-            appendLine("Passenger display unavailable unless Android exposes an eligible public presentation display; physical visibility is unverified.")
-            append("Presentation navigation cues do not establish OEM HUD support, a cluster map stream, or multi-screen CarPlay.")
+            appendLine("Projection requires an explicitly selected public secondary display; physical visibility is unverified.")
+            append("Overlay output is independent of OEM navigation services.")
         }
     }
 }

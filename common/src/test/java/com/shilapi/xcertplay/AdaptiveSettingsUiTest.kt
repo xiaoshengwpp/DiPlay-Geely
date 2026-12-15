@@ -67,24 +67,24 @@ class AdaptiveSettingsUiTest {
 
     @Test
     @Config(sdk = [29], qualifiers = "ja-w320dp-h600dp")
-    fun japaneseSettingsDoNotEllipsizeVisibleTextOnNarrowScreens() {
-        verifySettingsDoNotEllipsizeVisibleText("アプリの言語")
+    fun englishFallbackOnJapaneseDevicesFitsNarrowScreens() {
+        verifySettingsDoNotEllipsizeVisibleText("App language")
     }
 
     @Test
-    @Config(sdk = [29], qualifiers = "zh-rTW-w320dp-h600dp-xhdpi")
-    fun traditionalChineseSettingsFitNarrowScreensWithLargeFonts() {
+    @Config(sdk = [29], qualifiers = "zh-rCN-w320dp-h600dp-xhdpi")
+    fun simplifiedChineseSettingsFitNarrowScreensWithLargeFonts() {
         RuntimeEnvironment.setFontScale(1.3f)
         AirPlayPersistence.saveAudioFocusEnabled(context, true)
-        verifySettingsDoNotEllipsizeVisibleText("應用程式語言")
+        verifySettingsDoNotEllipsizeVisibleText("应用语言")
     }
 
     @Test
-    @Config(sdk = [29], qualifiers = "zh-rTW-w1000dp-h700dp-xhdpi")
-    fun traditionalChineseSettingsFitExpandedScreensWithLargeFonts() {
+    @Config(sdk = [29], qualifiers = "zh-rCN-w1000dp-h700dp-xhdpi")
+    fun simplifiedChineseSettingsFitExpandedScreensWithLargeFonts() {
         RuntimeEnvironment.setFontScale(1.3f)
         AirPlayPersistence.saveAudioFocusEnabled(context, true)
-        verifySettingsDoNotEllipsizeVisibleText("應用程式語言")
+        verifySettingsDoNotEllipsizeVisibleText("应用语言")
     }
 
     private fun verifySettingsDoNotEllipsizeVisibleText(languageLabel: String) {
@@ -721,7 +721,7 @@ class AdaptiveSettingsUiTest {
         assertTrue(texts(screen).any { it.text == screen.getString(R.string.settings_advanced_caution_title) })
         assertFalse(texts(screen).any { it.text == screen.getString(R.string.carplay_map_on_instrument_cluster_experimental) })
         assertFalse(texts(screen).any { it.text == screen.getString(R.string.advanced_vehicle_data) })
-        assertTrue(texts(screen).any { it.text == screen.getString(R.string.byd_integration_disabled_geely) })
+        assertFalse(texts(screen).any { it.text == screen.getString(R.string.byd_integration_disabled_geely) })
         assertFalse(texts(screen).any { it.text == screen.getString(R.string.automatic_connection) })
         assertFalse(texts(screen).any { it.text == screen.getString(R.string.display_and_performance) })
         assertFalse(texts(screen).any { it.text == screen.getString(R.string.audio_routing) })
@@ -755,6 +755,12 @@ class AdaptiveSettingsUiTest {
         val advanced = visibleIn(R.string.settings_advanced)
         val connection = visibleIn(R.string.connection)
 
+        val navigation = visibleIn(R.string.settings_navigation)
+        assertTrue(text(R.string.settings_geely_hud_display) in navigation)
+        assertTrue(text(R.string.settings_vehicle_map_experimental) in navigation)
+        assertTrue(text(R.string.settings_geely_capabilities) in vehicle)
+        assertFalse(text(R.string.settings_geely_capabilities) in advanced)
+        assertTrue(audio.any { it.startsWith(text(R.string.settings_kx11_media)) })
         assertTrue(display.any { it.startsWith(text(R.string.carplay_dock)) })
         assertFalse(vehicle.any { it.startsWith(text(R.string.carplay_dock)) })
 
@@ -840,14 +846,14 @@ class AdaptiveSettingsUiTest {
     private fun captureGeelyClusterSetting(name: String) {
         RuntimeEnvironment.setFontScale(1.3f)
         org.robolectric.shadows.ShadowBuild.setDevice("msmnile_gvmq")
-        org.robolectric.shadows.ShadowBuild.setProduct("geely_fx11")
-        org.robolectric.shadows.ShadowBuild.setModel("CS11_A4")
+        org.robolectric.shadows.ShadowBuild.setProduct("geely_kx11")
+        org.robolectric.shadows.ShadowBuild.setModel("KX11_A3")
         val displayId = org.robolectric.shadows.ShadowDisplayManager.addDisplay("w1920dp-h720dp-mdpi", 5)
         val display = context.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(displayId)
         shadowOf(display).setFlags(android.view.Display.FLAG_PRESENTATION)
         try {
             val screen = openSettings()
-            ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.ADVANCED)
+            ReflectionHelpers.setField(screen, "settingsCategory", SettingsCategory.NAVIGATION)
             ReflectionHelpers.callInstanceMethod<Unit>(screen, "render")
             val capture = screen.findViewById<ViewGroup>(android.R.id.content)
             val metrics = screen.resources.displayMetrics
@@ -857,11 +863,11 @@ class AdaptiveSettingsUiTest {
             )
             capture.layout(0, 0, metrics.widthPixels, metrics.heightPixels)
             shadowOf(Looper.getMainLooper()).idle()
-            val title = screen.getString(R.string.settings_geely_cluster_projection)
+            val title = screen.getString(R.string.geely_hud_navigation)
             val toggle = descendants(capture).filterIsInstance<Switch>().single { it.contentDescription == title }
             assertFalse(toggle.isChecked)
             val titleView = texts(screen).single { it.text == title }
-            val note = texts(screen).single { it.text == screen.getString(R.string.settings_geely_cluster_projection_description) }
+            val note = texts(screen).single { it.text == screen.getString(R.string.geely_hud_navigation_description) }
             val scroll = ReflectionHelpers.getField<ScrollView>(screen, "rootScroll")
             val top = Rect()
             titleView.getDrawingRect(top)
@@ -886,9 +892,9 @@ class AdaptiveSettingsUiTest {
                 bitmap.recycle()
             }
             toggle.isChecked = true
-            assertTrue(com.shilapi.xcertplay.display.GeelyClusterCapability.optedIn(screen))
+            assertTrue(AirPlayPersistence.loadGeelyHudEnabled(screen))
             toggle.isChecked = false
-            assertFalse(com.shilapi.xcertplay.display.GeelyClusterCapability.optedIn(screen))
+            assertFalse(AirPlayPersistence.loadGeelyHudEnabled(screen))
         } finally {
             org.robolectric.shadows.ShadowDisplayManager.removeDisplay(displayId)
         }

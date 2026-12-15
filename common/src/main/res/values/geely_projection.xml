@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="geely_hud_navigation">Navigation on the HUD</string>
+    <string name="geely_hud_navigation_description">Show the next turn, distance and road name on a secondary display. Allow display-over-apps access when asked.</string>
+    <string name="geely_hud_projection_screen">HUD projection display</string>
+    <string name="geely_hud_projection_display">%1$s · %2$dx%3$d</string>
+    <string name="geely_hud_no_projection_display">No secondary screen is available. Check the display settings in your car. Support varies by vehicle software.</string>
+    <string name="geely_hud_content_size">HUD content size</string>
+    <string name="geely_hud_content_size_option">%1$d%%</string>
+    <string name="projection_editor">HUD / instrument layout</string>
+    <string name="projection_three_finger">Three-finger navigation projection</string>
+    <string name="projection_three_finger_hint">Swipe up with three fingers in CarPlay to show or hide the navigation card on the selected screen.</string>
+    <string name="projection_no_guidance">Start navigation on your iPhone first.</string>
+    <string name="projection_permission_required">Allow display over other apps in system settings first.</string>
+    <string name="projection_select_display">Select a projection screen in DiPlay-Geely settings first.</string>
+    <string name="projection_add_navigation">Add navigation to the projection layout first.</string>
+    <string name="projection_open_failed">Could not open the selected screen. Please check its availability.</string>
+    <string name="projection_navigation_hidden">Navigation projection hidden</string>
+    <string name="projection_navigation_shown">Navigation projection shown</string>
+    <string name="projection_editor_hint">Drag an item to move it, or enter its position and size below.</string>
+    <string name="projection_navigation">Navigation</string>
+    <string name="projection_speed">Speed</string>
+    <string name="projection_clock">Time</string>
+    <string name="projection_range">Range</string>
+    <string name="projection_ambient_temperature">Ambient temperature</string>
+    <string name="projection_cabin_temperature">Cabin temperature</string>
+    <string name="projection_x">Horizontal position (%)</string>
+    <string name="projection_y">Vertical position (%)</string>
+    <string name="projection_width">Width (%)</string>
+    <string name="projection_height">Height (%)</string>
+    <string name="projection_visible">Show this item</string>
+    <string name="projection_values_hint">Unavailable vehicle data appears as a dash. Speed requires calibrated units.</string>
+    <string name="projection_apply_geometry">Apply position and size</string>
+    <string name="projection_add">Add item</string>
+    <string name="projection_remove">Remove selected item</string>
+    <string name="projection_restore">Restore navigation layout</string>
+    <string name="projection_save">Save and apply</string>
+    <string name="projection_save_failed">Could not save the layout. Please try again.</string>
+    <string name="projection_geometry_invalid">Enter valid percentages. Width and height must be 8–100%, and the item must fit within the screen.</string>
+    <string name="vehicle_map_title">Map projection</string>
+    <string name="vehicle_map_enabled">Project the full navigation map</string>
+    <string name="vehicle_map_configure">Choose display and map area</string>
+    <string name="vehicle_map_setup_hint">Choose an instrument or secondary display. Reconnect your phone after changing the display or map area. Use 0 to follow the display size.</string>
+    <string name="vehicle_map_permission">Allow display over other apps</string>
+    <string name="vehicle_map_canvas_width">Map width (pixels, 0 = automatic)</string>
+    <string name="vehicle_map_canvas_height">Map height (pixels, 0 = automatic)</string>
+    <string name="vehicle_map_visible_height">Visible map height (pixels, 0 = full height)</string>
+    <string name="vehicle_map_drag_hint">Drag the lower edge to adjust the visible map area, or enter the dimensions below.</string>
+    <string name="vehicle_map_viewport">Visible map area</string>
+    <string name="vehicle_map_geometry_invalid">Use 0 or a value from 64 to 4096. Visible height cannot exceed map height.</string>
+    <string name="vehicle_map_reconnect">Choose a map display and reconnect your phone first</string>
+    <string name="vehicle_map_waiting">Waiting for the navigation map</string>
+    <string name="settings_vehicle_map_experimental">Cluster and passenger screen maps (experimental)</string>
+</resources>

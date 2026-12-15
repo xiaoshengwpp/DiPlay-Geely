@@ -158,6 +158,21 @@ class CarPlayControllerUsbServiceTest {
         assertEquals(1, context.unregistered)
     }
 
+    @Test fun reportDistinguishesUsbPresenceFromPermissionAndAuthentication() {
+        val context = UsbContext(true)
+        val usb = context.getSystemService(UsbManager::class.java)
+        AirPlayPersistence.saveMfiTarget(context, MfiTarget.USB_CH341)
+        shadowOf(usb).addOrUpdateUsbDevice(usbDevice(0x05ac, 0x12a8, "phone"), false)
+        assertTrue(DiPlayBootstrap.authenticationReport(context).contains("bridge not detected"))
+        val bridge = usbDevice(0x1a86, 0x5512, "private-device-path")
+        shadowOf(usb).addOrUpdateUsbDevice(bridge, false)
+        assertTrue(DiPlayBootstrap.authenticationReport(context).contains("without USB permission"))
+        assertFalse(usb.hasPermission(bridge))
+        shadowOf(usb).addOrUpdateUsbDevice(bridge, true)
+        assertEquals("Authentication: USB/CH341 bridge detected with USB permission (authentication not tested)",
+            DiPlayBootstrap.authenticationReport(context))
+    }
+
     @Test fun aMissingCh341IsReportedWithWhatAndroidListsOnce() {
         // #792: after a session the adapter was gone, and the report said only "MFi coprocessor not present".
         val context = UsbContext(true)

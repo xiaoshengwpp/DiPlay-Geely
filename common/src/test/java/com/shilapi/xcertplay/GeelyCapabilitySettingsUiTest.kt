@@ -24,8 +24,8 @@ import org.robolectric.util.ReflectionHelpers
 @Config(sdk = [29], qualifiers = "en", manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GeelyCapabilitySettingsUiTest {
-    @Test fun experimentalControlsHaveOneAdvancedDestination() {
-        assertEquals(listOf(SettingsCategory.ADVANCED), SettingsInformationArchitecture.sectionsByCategory
+    @Test fun vehicleAndNavigationCardsHaveDistinctDestinations() {
+        assertEquals(listOf(SettingsCategory.VEHICLE), SettingsInformationArchitecture.sectionsByCategory
             .filterValues { SettingsSection.GEELY_CAPABILITIES in it }.keys.toList())
     }
 
@@ -39,7 +39,7 @@ class GeelyCapabilitySettingsUiTest {
             activity.setTheme(android.R.style.Theme_Material_NoActionBar)
             val content = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
             try {
-                ReflectionHelpers.setField(activity, "settingsSectionFilter", setOf(SettingsSection.GEELY_CAPABILITIES))
+                ReflectionHelpers.setField(activity, "settingsSectionFilter", setOf(SettingsSection.GEELY_CAPABILITIES, SettingsSection.GEELY_HUD, SettingsSection.GEELY_VEHICLE_MAP))
                 ReflectionHelpers.callInstanceMethod<Unit>(activity, "allSettingsSections",
                     ReflectionHelpers.ClassParameter.from(LinearLayout::class.java, content))
                 content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
@@ -47,7 +47,7 @@ class GeelyCapabilitySettingsUiTest {
                 content.layout(0, 0, width, content.measuredHeight)
                 val texts = descendants(content).filterIsInstance<TextView>().toList()
                 assertTrue(texts.any { it.text.toString().contains(activity.getString(R.string.settings_geely_capabilities)) })
-                assertTrue(texts.any { it.text.toString().contains(activity.getString(R.string.settings_geely_siri_source)) })
+                assertTrue(texts.any { it.text.toString().contains(activity.getString(R.string.settings_kx11_readings)) })
                 assertTrue(texts.any { it.text.toString().contains(activity.getString(R.string.settings_geely_hud_display)) })
                 assertTrue(content.height > 0)
                 texts.filterIsInstance<Button>().forEach { button ->

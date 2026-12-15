@@ -1,6 +1,8 @@
 package com.shilapi.xcertplay
 
 import android.content.Context
+import android.hardware.usb.UsbManager
+import com.shilapi.xcertplay.transport.UsbDeviceId
 import com.shilapi.xcertplay.airplay.AirPlayIdentity
 import com.shilapi.xcertplay.mfi.LocalMfiAuthenticationClient
 import com.shilapi.xcertplay.orchestration.MfiTarget
@@ -9,7 +11,28 @@ import java.security.MessageDigest
 
 /** Installs the private beta's experimental identity. It has no remote fallback. */
 internal object DiPlayBootstrap {
+    val usbBridge = UsbDeviceId(0x1a86, 0x5512)
     @Volatile private var ready = false
+
+    // A configured USB ID is not evidence of an attached adapter or successful authentication.
+    fun authenticationReport(context: Context): String = when (val target = AirPlayPersistence.loadMfiTarget(context)) {
+        MfiTarget.LOCAL -> "Authentication: local identity " + if (ready) "loaded" else "not loaded"
+        MfiTarget.USB_CH341 -> {
+            val status = runCatching {
+                val manager = checkNotNull(context.getSystemService(UsbManager::class.java))
+                val bridges = manager.deviceList.values.filter {
+                    it.vendorId == usbBridge.vendorId && it.productId == usbBridge.productId
+                }
+                when {
+                    bridges.isEmpty() -> "not detected"
+                    bridges.any { manager.hasPermission(it) } -> "detected with USB permission"
+                    else -> "detected without USB permission"
+                }
+            }.getOrDefault("status unknown")
+            "Authentication: USB/CH341 bridge $status (authentication not tested)"
+        }
+        else -> "Authentication: $target (not tested)"
+    }
 
     @Synchronized fun ensure(context: Context, mfiTarget: MfiTarget) {
         if (mfiTarget != MfiTarget.LOCAL) return

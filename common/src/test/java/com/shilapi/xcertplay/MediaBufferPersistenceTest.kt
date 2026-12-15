@@ -48,12 +48,12 @@ class MediaBufferPersistenceTest {
     }
 
     @Test fun independentDelayChangesPreserveLanguageAndGeelyMicrophoneChoice() {
-        AppLocale.save(context, AppLocale.TRADITIONAL_CHINESE)
+        AppLocale.save(context, AppLocale.ENGLISH)
         SiriMicrophoneSettings.save(context, SiriMicrophoneSource.COMPATIBLE)
         try {
             AirPlayPersistence.saveMediaBufferMillis(context, wireless = false, millis = 50)
             AirPlayPersistence.saveMediaBufferMillis(context, wireless = true, millis = 1000)
-            assertEquals(AppLocale.TRADITIONAL_CHINESE, AppLocale.preference(context))
+            assertEquals(AppLocale.ENGLISH, AppLocale.preference(context))
             assertEquals(SiriMicrophoneSource.COMPATIBLE, SiriMicrophoneSettings.load(context))
         } finally {
             AppLocale.save(context, AppLocale.SYSTEM)

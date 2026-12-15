@@ -37,7 +37,6 @@ internal object EcarxWheelSpeed : VehicleSpeedSource {
     private const val MAX_METERS_PER_SECOND = 90.0
     private const val READ_MILLIS = 250L
     private const val GEAR_EVERY_READS = 4
-    private const val MAX_SAMPLES = 40
     private const val RETRY_MILLIS = 5_000L
 
     @Volatile private var context: Context? = null
@@ -51,9 +50,7 @@ internal object EcarxWheelSpeed : VehicleSpeedSource {
     private var lastSuccessAt = 0L // guarded by sensorLock: a lookup or a call that answered
     private var failures = 0 // guarded by sensorLock: calls in a row that threw
     private var executor: ScheduledExecutorService? = null
-    private val samples = ArrayList<VehicleSpeedSample>()
-    private var gear: VehicleGear? = null
-    private var reads = 0
+    private var readings: EcarxSpeedBatch? = null
     private var firstSampleLogged = false
     private var failureLogged = false
 
@@ -77,29 +74,27 @@ internal object EcarxWheelSpeed : VehicleSpeedSource {
     @Synchronized
     override fun start() {
         if (executor != null) return
-        samples.clear()
-        gear = null
-        reads = 0
+        val batch = EcarxSpeedBatch()
+        readings = batch
         firstSampleLogged = false
         speedDeniedAt = null // a new session asks again at once
         executor = Executors.newSingleThreadScheduledExecutor { runnable ->
             Thread(runnable, "diplay-ecarx-speed").apply { isDaemon = true }
-        }.also { it.scheduleWithFixedDelay(::poll, 0, READ_MILLIS, TimeUnit.MILLISECONDS) }
+        }.also { it.scheduleWithFixedDelay({ poll(batch) }, 0, READ_MILLIS, TimeUnit.MILLISECONDS) }
         Log.i(TAG, "wheel speed started")
     }
 
     override fun stop() {
-        val running = synchronized(this) { executor.also { executor = null } } ?: return
+        val running = synchronized(this) {
+            readings = null
+            executor.also { executor = null }
+        } ?: return
         running.shutdown()
         Log.i(TAG, "wheel speed stopped")
     }
 
     @Synchronized
-    override fun drain(): VehicleSpeedReading? {
-        val current = gear ?: return null
-        if (samples.isEmpty()) return null
-        return VehicleSpeedReading(current, samples.toList()).also { samples.clear() }
-    }
+    override fun drain(): VehicleSpeedReading? = readings?.drain()
 
     internal fun gear(event: Int): VehicleGear? = when (event) {
         GEAR_PARK -> VehicleGear.PARK
@@ -114,12 +109,12 @@ internal object EcarxWheelSpeed : VehicleSpeedSource {
     internal fun metersPerSecond(raw: Float): Double? =
         raw.toDouble().takeIf { it.isFinite() && it in 0.0..MAX_METERS_PER_SECOND }
 
-    private fun poll() {
+    private fun poll(batch: EcarxSpeedBatch) {
         val sensor = sensor() ?: return
-        if (reads++ % GEAR_EVERY_READS == 0) {
+        if (batch.reads++ % GEAR_EVERY_READS == 0) {
             val event = runCatching { call(sensor, "getSensorEvent", SENSOR_TYPE_GEAR) as Int }.getOrNull()
             val next = event?.let(::gear)
-            val changed = synchronized(this) { (gear != next).also { gear = next } }
+            val changed = synchronized(this) { batch.changeGear(next) }
             if (changed) Log.i(TAG, "gear $next (event $event)")
         }
         // The gear read may have dropped this manager: the new one is asked, not this one.
@@ -129,10 +124,7 @@ internal object EcarxWheelSpeed : VehicleSpeedSource {
         val raw = runCatching { call(sensor, "getSensorLatestValue", SENSOR_TYPE_CAR_SPEED) as Float }.getOrNull() ?: return
         val speed = metersPerSecond(raw) ?: return
         val sample = VehicleSpeedSample((before + SystemClock.elapsedRealtime()) / 2, speed)
-        synchronized(this) {
-            if (samples.size == MAX_SAMPLES) samples.removeAt(0)
-            samples += sample
-        }
+        synchronized(this) { batch.add(sample) }
         if (!firstSampleLogged) {
             firstSampleLogged = true
             Log.i(TAG, "first wheel speed raw $raw = ${"%.1f".format(speed * 3.6)} km/h")
@@ -222,10 +214,7 @@ internal object EcarxWheelSpeed : VehicleSpeedSource {
         // The new manager is asked again, and nothing read through the old one is sent with its readings.
         speedSupported = false
         speedDeniedAt = null
-        synchronized(this) {
-            gear = null
-            samples.clear()
-        }
+        synchronized(this) { readings?.changeGear(null) }
     }
 }
 
@@ -249,3 +238,30 @@ internal fun ecarxStillDenied(deniedAt: Long?, now: Long): Boolean =
  */
 internal fun ecarxReconnectDue(failures: Int, sinceAnswerMillis: Long): Boolean =
     failures >= ECARX_FAILURES_BEFORE_RECONNECT && sinceAnswerMillis >= ECARX_RECONNECT_MIN_MILLIS
+
+/** Each PASCD sentence carries just one gear. Never relabel earlier samples on a gear change. */
+internal class EcarxSpeedBatch {
+    private companion object { const val MAX_SAMPLES = 40 }
+    var reads = 0
+    private var gear: VehicleGear? = null
+    private val samples = ArrayList<VehicleSpeedSample>()
+
+    fun changeGear(next: VehicleGear?): Boolean {
+        if (gear == next) return false
+        samples.clear()
+        gear = next
+        return true
+    }
+
+    fun add(sample: VehicleSpeedSample) {
+        if (gear == null) return
+        if (samples.size == MAX_SAMPLES) samples.removeAt(0)
+        samples += sample
+    }
+
+    fun drain(): VehicleSpeedReading? {
+        val current = gear ?: return null
+        if (samples.isEmpty()) return null
+        return VehicleSpeedReading(current, samples.toList()).also { samples.clear() }
+    }
+}

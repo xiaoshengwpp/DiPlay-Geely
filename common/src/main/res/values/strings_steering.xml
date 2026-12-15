@@ -1,0 +1,13 @@
+<resources>
+    <string name="settings_steering_controls">Test and learn steering wheel buttons</string>
+    <string name="steering_waiting">While parked, press a steering wheel button. CarPlay key actions pause while this screen is open.</string>
+    <string name="steering_unavailable">Enable Geely steering controls and check that the OneOS input service is available.</string>
+    <string name="steering_selected">Key %1$d · %2$s</string>
+    <string name="steering_assign">Assign action</string>
+    <string name="steering_none">Unassigned</string>
+    <string name="steering_play_pause">Play / pause</string>
+    <string name="steering_next">Next track</string>
+    <string name="steering_previous">Previous track</string>
+    <string name="steering_siri">Siri (long press)</string>
+    <string name="steering_reset">Restore default buttons</string>
+</resources>

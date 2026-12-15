@@ -162,6 +162,7 @@ class CarPlayNoPictureTest {
     /** The sink the host builds for a new session, whose screen callbacks reach that host. */
     private fun sessionSink(host: CarPlayHostActivity): AndroidMediaSink {
         val sink = ReflectionHelpers.callInstanceMethod<AndroidMediaSink>(host, "createMediaSink",
+            ClassParameter.from(Int::class.javaPrimitiveType, 60),
             ClassParameter.from(Int::class.javaPrimitiveType, 1280),
             ClassParameter.from(Int::class.javaPrimitiveType, 720),
             ClassParameter.from(Int::class.javaPrimitiveType, ReflectionHelpers.getField<Int>(host, "restartGeneration")),

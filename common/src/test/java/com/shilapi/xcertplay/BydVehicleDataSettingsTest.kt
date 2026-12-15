@@ -1130,7 +1130,7 @@ class BydVehicleDataSettingsTest {
     ).associateWith { context.getSharedPreferences(it, 0).all.toMap() }
 
     private fun assertGeelyVehiclePage() {
-        assertTrue(texts().any { it.text == activity.getString(R.string.byd_integration_disabled_geely) })
+        assertFalse(texts().any { it.text == activity.getString(R.string.byd_integration_disabled_geely) })
         for (id in listOf(R.string.advanced_vehicle_data, R.string.hide_advanced_vehicle_data,
             R.string.check_adb_access, R.string.probe_vehicle_data_again)) {
             assertFalse(texts().any { it.text == activity.getString(id) })

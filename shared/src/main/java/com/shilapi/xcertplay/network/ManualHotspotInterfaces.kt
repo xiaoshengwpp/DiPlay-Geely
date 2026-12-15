@@ -22,11 +22,13 @@ internal class ManualHotspotInterfaces(
 ) : Closeable {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val publicTethering = if (Build.VERSION.SDK_INT >= 36) PublicTethering(context) else null
+    private val vendor = EcarxHotspotReader(context, onDiagnostic)
     private var lastLegacyDiagnostic: String? = null
     private var lastOwnershipDiagnostic: String? = null
 
     fun sample(): HotspotNetworkSnapshot {
         val before = runCatching { connectivity?.activeNetwork }
+        val vendorState = vendor.snapshot()
         val upstreams = runCatching {
             checkNotNull(connectivity)
             connectivity.allNetworks.mapNotNull { network ->
@@ -48,7 +50,7 @@ internal class ManualHotspotInterfaces(
                 }.getOrNull()
             }
         }.getOrDefault(emptyList())
-        val apEnabled = CarHotspotStatus.isEnabled(context)
+        val apEnabled = CarHotspotStatus.androidEnabled(context)
         val ap = apInterfaces(
             observed = publicTethering?.interfaces ?: legacyApInterfaces(),
             interfaces = interfaces,
@@ -61,6 +63,9 @@ internal class ManualHotspotInterfaces(
             interfaces, ap, upstreams, defaultName,
             consistent = before.isSuccess && after.isSuccess && before.getOrNull() == after.getOrNull(),
             apEnabled = apEnabled,
+            vendorHostAddresses = vendorState.routedHosts.filterKeys {
+                configuredInterface.isNullOrBlank() || configuredInterface.trim() == it
+            },
         )
     }
 
@@ -118,6 +123,11 @@ internal class ManualHotspotInterfaces(
                 iface.addresses.any(::publishesHotspotAddress)
         }.map { it.name }
         if (eligible.isEmpty()) return emptySet()
+        if (GeelyCapability.isKx11A3(Build.MODEL, Build.DISPLAY, Build.VERSION.INCREMENTAL)) {
+            // The CS11 VLAN is not an A3 default. Do not choose among ambiguous interfaces by name.
+            val carrier = eligible.singleOrNull { A3_ETHERNET.matches(it) }
+            return setOfNotNull(carrier)
+        }
         if (DEFAULT_CAR_HOTSPOT_INTERFACE in eligible) return setOf(DEFAULT_CAR_HOTSPOT_INTERFACE)
         return eligible.toSet()
     }
@@ -142,11 +152,15 @@ internal class ManualHotspotInterfaces(
         ap
     }.getOrNull()
 
-    override fun close() { publicTethering?.close() }
+    override fun close() {
+        try { publicTethering?.close() } finally { vendor.close() }
+    }
 
     companion object {
         /** Interface that carried the car hotspot on the reference QUALCOMM CS11 unit (#573). */
         const val DEFAULT_CAR_HOTSPOT_INTERFACE = "eth0.3"
+
+        private val A3_ETHERNET = Regex("""eth[0-9]+(\.[0-9]+)?""")
 
         // Virtual interfaces that carry vendor plumbing, not the hotspot an iPhone joins.
         private val EXCLUDED_INTERFACES = setOf("dummy0", "sit0", "bond0", "ip6tnl0", "tunl0", "rmnet0")

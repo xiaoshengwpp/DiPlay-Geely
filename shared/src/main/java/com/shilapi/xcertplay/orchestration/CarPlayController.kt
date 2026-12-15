@@ -40,11 +40,18 @@ import com.shilapi.xcertplay.airplay.VideoInCar
 import com.shilapi.xcertplay.airplay.VideoPlaybackDelivery
 import com.shilapi.xcertplay.hud.BydBluetoothSuspend
 import com.shilapi.xcertplay.hud.BydNavigationOutputs
+import com.shilapi.xcertplay.hud.BydHudRouteChange
+import com.shilapi.xcertplay.hud.BydHudRouteState
+import com.shilapi.xcertplay.hud.CarPlayHudGuidance
+import com.shilapi.xcertplay.airplay.CarPlayClusterDisplay
 import com.shilapi.xcertplay.iap2.session.Iap2Session
 import com.shilapi.xcertplay.mfi.Iap2MfiAuthenticationClient
 import com.shilapi.xcertplay.mfi.MfiAuthenticationClient
 import com.shilapi.xcertplay.mfi.RemoteMfiAuthenticationClient
 import com.shilapi.xcertplay.mfi.LocalMfiAuthenticationClient
+import com.shilapi.xcertplay.network.GeelyCapability
+import com.shilapi.xcertplay.vehicle.BluetoothAudioHandoff
+import com.shilapi.xcertplay.vehicle.handoffPeer
 import com.shilapi.xcertplay.network.CarPlayBonjour
 import com.shilapi.xcertplay.network.diagnosticSummary
 import com.shilapi.xcertplay.network.CarPlayVpnService
@@ -174,13 +181,16 @@ class CarPlayController(
     private val clearPairRecord: () -> Unit = {},
     private val locationProvider: Iap2LocationProvider? = null,
     private val vehicleStatusProvider: com.shilapi.xcertplay.transport.VehicleStatusProvider? = null,
+    vehicleMapSelected: Boolean = false,
 ) : Closeable {
+    private val vehicleMap = GeelyVendorPolicy.geelyVehicleMap && vehicleMapSelected &&
+        airPlayConfig.cluster?.initialUrl == CarPlayClusterDisplay.MAP_URL
     val geelyClusterDisplayId: Int? = airPlayConfig.cluster?.takeIf {
-        it.widthPixels == GeelyClusterCapability.WIDTH && it.heightPixels == GeelyClusterCapability.HEIGHT
+        !vehicleMap && it.widthPixels == GeelyClusterCapability.WIDTH && it.heightPixels == GeelyClusterCapability.HEIGHT
     }?.let { GeelyClusterCapability.activeDisplay(context)?.displayId }
     private val airPlayConfig = airPlayConfig.copy(
         videoInCar = GeelyVendorPolicy.videoWhileParked && airPlayConfig.videoInCar,
-        cluster = if (GeelyVendorPolicy.bydCluster) airPlayConfig.cluster else null,
+        cluster = if (GeelyVendorPolicy.bydCluster || vehicleMap) airPlayConfig.cluster else null,
     ).let { sanitized ->
         if (geelyClusterDisplayId == null) sanitized else sanitized.copy(cluster = airPlayConfig.cluster)
     }
@@ -250,6 +260,10 @@ class CarPlayController(
     @Volatile private var csm: Iap2Session? = null
     @Volatile private var activeSession: AirPlaySession? = null
     @Volatile private var requestedDashboardUrl: String? = airPlayConfig.cluster?.initialUrl
+    @Volatile private var projectionUiOwner: Any? = null
+    private val hudRouteLock = Any()
+    private val hudRouteState = BydHudRouteState()
+    @Volatile private var hudNavigationListener: ((CarPlayHudGuidance?) -> Unit)? = null
     private val clusterUiLock = Any()
     private var clusterUiStream: Pair<AirPlaySession, Int>? = null
     private var clusterUiShown = true
@@ -344,6 +358,29 @@ class CarPlayController(
     }
 
     private val callStateLock = Any()
+    private val audioHandoff = AtomicReference<BluetoothAudioHandoff?>()
+
+    private fun stopAudioHandoff() {
+        audioHandoff.getAndSet(null)?.close()
+    }
+
+    private fun startAudioHandoff(generation: Int, rfcomm: String?) {
+        val session = activeSession ?: return
+        val address = handoffPeer(
+            GeelyCapability.isKx11(Build.PRODUCT, Build.MODEL),
+            airPlayConfig.disableAudioOutput, rfcomm, session.deviceBtMac,
+        ) ?: return
+        val current = {
+            !isStaleWirelessRun(generation) && activeSession === session && !session.isClosed &&
+                address.equals(session.deviceBtMac, true)
+        }
+        synchronized(callStateLock) {
+            if (!current()) return
+            val guard = BluetoothAudioHandoff(appContext, address, current, ::debugLog)
+            if (audioHandoff.compareAndSet(null, guard)) guard.start()
+        }
+    }
+
     private data class SessionCornerMask(val session: AirPlaySession, val png: ByteArray, val width: Int)
     @Volatile private var currentCornerMask: SessionCornerMask? = null
 
@@ -384,13 +421,17 @@ class CarPlayController(
                 val changed = activeSession !== session
                 val replacing = changed && activeSession != null
                 if (currentCornerMask?.session !== session) currentCornerMask = null
+                if (changed) stopAudioHandoff()
                 activeSession = session
                 CarPlayCallGuard.start(this@CarPlayController, session)
                 changed to replacing
             }
             if (replacement) {
-                // Replacing a live phone also expires temporary per-session HUD consent.
-                if (replacingConnectedSession) com.shilapi.xcertplay.glance.CarPlayGlance.setConnected(false)
+                // Do not carry navigation from the previous phone into a replacement session.
+                if (replacingConnectedSession) {
+                    clearHudGuidance()
+                    com.shilapi.xcertplay.glance.CarPlayGlance.setConnected(false)
+                }
                 BydNavigationOutputs.start(appContext)
                 BydNavigationOutputs.carPlaySessionStarted()
                 com.shilapi.xcertplay.glance.CarPlayGlance.setConnected(true)
@@ -422,12 +463,14 @@ class CarPlayController(
                 if (currentCornerMask?.session === session) currentCornerMask = null
                 if (activeSession !== session) false else {
                     activeSession = null
+                    stopAudioHandoff()
                     CarPlayCallGuard.end(this@CarPlayController, session)
                     true
                 }
             }
             if (ended) {
                 synchronized(albumReplayLock) { initialArtworkReplay = null }
+                clearHudGuidance()
                 BydNavigationOutputs.endNow(preserveTurnOverlay = !closed && config.transport == CarPlayTransport.WIRELESS)
                 BydBluetoothSuspend.resume(appContext, this@CarPlayController) { debugLog(it) }
                 com.shilapi.xcertplay.glance.CarPlayGlance.setConnected(false)
@@ -772,6 +815,7 @@ class CarPlayController(
         }
         synchronized(callStateLock) {
             currentCornerMask = null
+            stopAudioHandoff()
             CarPlayCallGuard.end(this)
         }
         firstTcpWatchdog?.terminate()
@@ -782,6 +826,7 @@ class CarPlayController(
         val teardownStarted = System.nanoTime()
         connectionDiagnostic("teardown begin transport=${config.transport}")
         videoGate?.close()
+        clearHudGuidance()
         BydNavigationOutputs.endNow()
         com.shilapi.xcertplay.glance.CarPlayGlance.setConnected(false)
         BydNavigationOutputs.clearClusterStreamControl(::applyClusterUi)
@@ -894,6 +939,7 @@ class CarPlayController(
 
     // Each new cluster stream starts with the map drawn (its initialURL); send only real changes.
     private fun applyClusterUi(shown: Boolean) = synchronized(clusterUiLock) {
+        if (projectionUiOwner != null) return@synchronized
         val session = activeSession ?: return@synchronized
         val stream = session.clusterStream.takeIf { it > 0 } ?: return@synchronized
         if (clusterUiStream != session to stream) {
@@ -908,6 +954,64 @@ class CarPlayController(
             dashboardMapEpoch.incrementAndGet()
             debugLog("Cluster map: ${if (shown) "showUI, the cluster shows the map" else "stopUI, the cluster hides the map"}")
         }
+    }
+
+    /** carlito | Phone and active cluster stream identity, including when its map is hidden. */
+    fun clusterProjectionSessionToken(): Any? {
+        if (closed) return null
+        val session = activeSession ?: return null
+        return session.clusterStream.takeIf { it > 0 }?.let { session to it }
+    }
+
+    /** carlito | Sends map visibility off the UI thread and rejects a replaced phone/owner. */
+    fun setProjectionUiShown(owner: Any, shown: Boolean, onComplete: (Boolean) -> Unit) {
+        synchronized(clusterUiLock) { projectionUiOwner = owner }
+        val session = activeSession
+        if (closed || session == null || session.clusterStream <= 0) { onComplete(false); return }
+        val stream = session.clusterStream
+        try {
+            touchExecutor.execute {
+                val sent = synchronized(clusterUiLock) {
+                    if (closed || projectionUiOwner !== owner || activeSession !== session || session.clusterStream != stream) false
+                    else session.setClusterUiShown(shown).also { accepted -> if (accepted) {
+                        clusterUiStream = session to stream; clusterUiShown = shown
+                        clusterUiVisibility = (session to stream) to shown
+                        dashboardMapEpoch.incrementAndGet()
+                    } }
+                }
+                onComplete(sent)
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) { onComplete(false) }
+    }
+
+    fun releaseProjectionUi(owner: Any) {
+        // carlito | Finish a previously queued stopUI before dropping the owner's permission.
+        val release = { synchronized(clusterUiLock) {
+            if (projectionUiOwner === owner) projectionUiOwner = null
+        } }
+        try { touchExecutor.execute(release) }
+        catch (_: java.util.concurrent.RejectedExecutionException) { release() }
+    }
+
+    /** Deliver the latest prompt, including when a replacement host adopts the session. */
+    fun setHudNavigationListener(listener: ((CarPlayHudGuidance?) -> Unit)?) {
+        synchronized(hudRouteLock) {
+            hudNavigationListener = listener
+            if (listener != null) publishHudGuidance()
+        }
+    }
+
+    private fun publishHudGuidance() {
+        val listener = hudNavigationListener ?: return
+        val current = hudRouteState.current()?.let {
+            CarPlayHudGuidance(it.distanceMeters, it.maneuver, it.road, it.arrivalEpochSeconds, it.remainingMeters)
+        }
+        mainHandler.post { if (hudNavigationListener === listener) listener(current) }
+    }
+
+    private fun clearHudGuidance() = synchronized(hudRouteLock) {
+        hudRouteState.clear()
+        publishHudGuidance()
     }
 
     /** Waits for USB, iAP2, MFi and VPN teardown; intended for a non-main lifecycle thread. */
@@ -929,6 +1033,11 @@ class CarPlayController(
         synchronized(callStateLock) {
             if (closed || !currentChannel()) return
             activeSession?.let { CarPlayCallGuard.accept(this, it, frame) }
+        }
+        synchronized(hudRouteLock) {
+            if (!closed && currentChannel() && hudRouteState.accept(frame.messageId, frame.payload) != BydHudRouteChange.NONE) {
+                publishHudGuidance()
+            }
         }
         BydNavigationOutputs.onFrame(frame)
         com.shilapi.xcertplay.glance.CarPlayGlance.onFrame(frame)
@@ -1413,7 +1522,9 @@ class CarPlayController(
             }
             pauseWifiScans(hotspotInfo.backend)
             val startedHotspot = hotspot
+            val rfcommPeer = AtomicReference<String?>()
             wirelessConnectionProof.begin(generation) {
+                startAudioHandoff(generation, rfcommPeer.get())
                 if (!isStaleWirelessRun(generation)) startedHotspot?.onCarPlayConfirmed()
             }
             val preferredFamily = HotspotAddressPolicy.parseFamily(
@@ -1628,6 +1739,7 @@ class CarPlayController(
                 }
                 csm = channel
             }
+            rfcommPeer.set(device.address)
             debugLog("wireless iAP2 CSM channel opened over RFCOMM")
             if (isStaleWirelessRun(generation)) {
                 return
@@ -2834,6 +2946,7 @@ class CarPlayController(
             wirelessDiagnostics = null
             diagnostics?.close()
             wirelessConnectionProof.clear()
+            stopAudioHandoff()
             media.setIapTunnelHandler(null)
             val activeTunnel = wirelessTunnelChannel
             wirelessTunnelChannel = null

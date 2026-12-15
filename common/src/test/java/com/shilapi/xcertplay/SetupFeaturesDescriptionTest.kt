@@ -20,7 +20,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 
-/** The setup guide's features step names the car it suggests for, and no car when the version is not known. */
+/** The four-step KX11 guide ignores legacy model and audio recommendations. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], qualifiers = "en-w1000dp-h700dp-land")
 class SetupFeaturesDescriptionTest {
@@ -57,6 +57,20 @@ class SetupFeaturesDescriptionTest {
         if (view is ViewGroup) for (index in 0 until view.childCount) yieldAll(descendants(view.getChildAt(index)))
     }
 
+    @Test fun usbSetupStartsAtConnectionAndDoesNotRequireBluetoothPairing() {
+        DiPlayPreferences.saveDefaultConnectionMode(context, DefaultConnectionMode.USB)
+        val screen = Robolectric.buildActivity(DiPlayActivity::class.java,
+            Intent(context, DiPlayActivity::class.java).putExtra("page", "setup")).setup().get()
+        opened += screen
+        assertTrue(screen.getString(R.string.setup_step_of, 1, 4) in texts(screen))
+        descendants(screen.window.decorView).filterIsInstance<TextView>()
+            .single { it.text == screen.getString(R.string.setup_next) }.performClick()
+        val shown = texts(screen)
+        assertTrue(screen.getString(R.string.setup_step_of, 2, 4) in shown)
+        assertTrue(screen.getString(R.string.use_a_usb_data_cable_and_the_car_s_usb_data_port_unlock_yo) in shown)
+        assertFalse(screen.getString(R.string.choose_iphone) in shown)
+    }
+
     @Test fun anUnknownCarIsNotNamed() {
         DiLinkGeneration.save(context, DiLinkGeneration.UNKNOWN)
         val screen = featuresStep()
@@ -65,11 +79,13 @@ class SetupFeaturesDescriptionTest {
         assertFalse(shown.toString(), shown.any { screen.getString(R.string.dilink_not_sure) in it })
     }
 
-    @Test fun aKnownCarIsNamed() {
+    @Test fun savedLegacyModelCannotChangeTheXingyueGuide() {
         DiLinkGeneration.save(context, DiLinkGeneration.DILINK_4)
         val screen = featuresStep()
         val shown = texts(screen)
-        assertTrue(shown.toString(),
-            screen.getString(R.string.setup_features_description, screen.getString(R.string.dilink_4)) in shown)
+        assertTrue(screen.getString(R.string.setup_step_of, 3, 4) in shown)
+        assertTrue(screen.getString(R.string.settings_geely_input) in shown)
+        assertTrue(screen.getString(R.string.geely_hud_navigation) in shown)
+        assertFalse(shown.any { screen.getString(R.string.dilink_4) in it })
     }
 }

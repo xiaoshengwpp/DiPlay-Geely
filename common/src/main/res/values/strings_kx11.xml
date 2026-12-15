@@ -1,0 +1,12 @@
+<resources>
+    <string name="settings_kx11_readings">Vehicle readings</string>
+    <string name="settings_kx11_no_data">No recent readings available</string>
+    <string name="settings_kx11_speed">Speed</string>
+    <string name="settings_kx11_mileage">Odometer</string>
+    <string name="settings_kx11_range">Remaining range</string>
+    <string name="settings_kx11_outside">Outside temperature</string>
+    <string name="settings_kx11_inside">Cabin temperature</string>
+    <string name="settings_kx11_media">Music output</string>
+    <string name="settings_kx11_guidance">Navigation output</string>
+    <string name="settings_kx11_route_hint">Output device changes take effect on the next CarPlay connection.</string>
+</resources>
